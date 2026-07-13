@@ -1,0 +1,166 @@
+{
+  "pbtResults": {
+    "1. Tulis exploration test untuk bug condition (SEBELUM perbaikan)": {
+      "status": "passed",
+      "failingExample": "Exploration test failed on the UNFIXED code as expected, confirming the bug (Property 1 - Bug Condition).\n\nTest A (scoped PBT over valid forms) counterexample:\n  input = {\"nama\":\"aaa\",\"email\":\"a@a.id\",\"no_hp\":\"081000000\",\"blok_rumah\":\"a\",\"password\":\"aaaaaaaa\",\"konfirmasi\":\"aaaaaaaa\"}\n  => supabase.auth.signUp was called with options.emailRedirectTo = 'http://localhost:3000/login' (expected undefined). The email-confirmation flow is triggered. (Req 1.1, 1.2)\n\nTest B: signUp error \"Email address is invalid\" => toast.error called with the raw English message \"Email address is invalid\" (expected a Bahasa Indonesia message); no navigation to /menunggu-persetujuan. (Req 1.3, 1.4)\n\nTest C: signUp error \"email rate limit exceeded\" => toast.error called with the raw English message \"email rate limit exceeded\" (expected a Bahasa Indonesia message); no navigation. (Req 1.2, 1.3)",
+      "lastRunTimestamp": 1783880657015
+    },
+    "2. Tulis preservation property tests (SEBELUM perbaikan)": {
+      "status": "passed",
+      "lastRunTimestamp": 1783881454439
+    },
+    "3.3 Verifikasi exploration test bug condition kini LOLOS": {
+      "status": "passed",
+      "lastRunTimestamp": 1783881646479
+    },
+    "3.4 Verifikasi preservation tests tetap LOLOS": {
+      "status": "passed",
+      "lastRunTimestamp": 1783881709841
+    }
+  },
+  "executionHistory": {
+    "1. Tulis exploration test untuk bug condition (SEBELUM perbaikan)": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880050980
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880063076
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880686389
+      }
+    ],
+    "2. Tulis preservation property tests (SEBELUM perbaikan)": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051032
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880691442
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881497566
+      }
+    ],
+    "3.1 Refactor handler agar dapat diuji dan terapkan perbaikan kode": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051073
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881502740
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881573842
+      }
+    ],
+    "3.2 (MANUAL) Konfigurasi Supabase Dashboard — nonaktifkan konfirmasi email": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051121
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881584130
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881589165
+      }
+    ],
+    "3.3 Verifikasi exploration test bug condition kini LOLOS": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051145
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881597928
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881663043
+      }
+    ],
+    "3.4 Verifikasi preservation tests tetap LOLOS": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051169
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881668075
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881726852
+      }
+    ],
+    "4. (Opsional) Integration test alur penuh & preservation sisi basis data": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051195
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881732623
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881957263
+      }
+    ],
+    "5. Checkpoint — pastikan semua test lolos": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783880051220
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881962671
+      },
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783882146956
+      }
+    ],
+    "3. Perbaikan pendaftaran warga (hapus ketergantungan konfirmasi email)": [
+      {
+        "executionId": "1342f72d-38cc-491a-8dbd-01d62d804b7e",
+        "chatSessionId": "sess_7a8b13b7-a98e-4d3a-938e-500ff402b034",
+        "timestamp": 1783881726903
+      }
+    ]
+  }
+}

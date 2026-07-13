@@ -1,0 +1,102 @@
+# ==============================================================================
+# .gitignore — WargaConnect (TanStack Start + Vite + Cloudflare + Supabase)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Logs
+# ------------------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ------------------------------------------------------------------------------
+# Dependencies & build output
+# ------------------------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+build/
+.output/
+.vinxi/
+.tanstack/
+.nitro/
+.vite/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# ------------------------------------------------------------------------------
+# Python (local tooling / virtualenv)
+# ------------------------------------------------------------------------------
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.python-version
+
+# ------------------------------------------------------------------------------
+# Environment variables & secrets  (NEVER commit real values)
+#   .env.example IS committed as a template — see the "!" exception below.
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.local
+.dev.vars
+
+# ------------------------------------------------------------------------------
+# Local tooling / AI assistant config that contains secrets or machine paths
+#   - opencode.json, .serena/, .gitnexus/: local assistant state
+#   - .kiro/settings/mcp.json: contains API keys + absolute machine paths
+#     (the rest of .kiro/, e.g. specs, stays tracked so it can be shared)
+# ------------------------------------------------------------------------------
+opencode.json
+.serena/
+.gitnexus/
+.kiro/settings/mcp.json
+
+# ------------------------------------------------------------------------------
+# Local app / runtime state
+# ------------------------------------------------------------------------------
+.wrangler/
+public/_worker.js/
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# ------------------------------------------------------------------------------
+# Editor & OS files
+# ------------------------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ------------------------------------------------------------------------------
+# Bundled reference/design projects (not part of the app)
+#   Remove these lines if you intend to track them in this repo.
+# ------------------------------------------------------------------------------
+baoyu-design-main/
+ponytail-main/
+
+# ------------------------------------------------------------------------------
+# Academic / thesis documents (large binaries, not needed to run the app)
+#   Remove these lines if you want them tracked in this repo.
+# ------------------------------------------------------------------------------
+*.docx
+*.pdf
+penulisan/
