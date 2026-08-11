@@ -407,8 +407,8 @@ DECLARE
   v_warga2 UUID := '55555555-5555-5555-5555-555555555555';
   v_warga3 UUID := '66666666-6666-6666-6666-666666666666';
   v_users JSONB := jsonb_build_array(
-    jsonb_build_object('id', v_super, 'email','superadmin@wargaconnect.id','password','super123','nama','Owner Sistem','blok','-','role','superadmin'),
-    jsonb_build_object('id', v_admin, 'email','admin@wargaconnect.id','password','admin123','nama','Bpk. Rahmad H.','blok','A-01','role','admin'),
+    jsonb_build_object('id', v_super, 'email','admin@wargaconnect.id','password','super123','nama','Admin','blok','-','role','superadmin'),
+    jsonb_build_object('id', v_admin, 'email','ketuart@wargaconnect.id','password','admin123','nama','Bpk. Rahmad H.','blok','A-01','role','admin'),
     jsonb_build_object('id', v_bendahara, 'email','bendahara@wargaconnect.id','password','bendahara123','nama','Ibu Sari W.','blok','A-02','role','bendahara'),
     jsonb_build_object('id', v_warga, 'email','warga@wargaconnect.id','password','warga123','nama','Ibu Anisa P.','blok','A-08','role','warga'),
     jsonb_build_object('id', v_warga2, 'email','budi@wargaconnect.id','password','warga123','nama','Bpk. Budi S.','blok','B-03','role','warga'),

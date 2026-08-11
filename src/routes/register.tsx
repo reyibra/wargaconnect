@@ -1,194 +1,84 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { z } from "zod";
-import { toast } from "sonner";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { Loader2, UserPlus, ArrowLeft } from "lucide-react";
+import { ArrowLeft, CreditCard, ShieldCheck, CheckCircle2 } from "lucide-react";
 
-const schema = z
-  .object({
-    nama: z.string().trim().min(3, "Nama minimal 3 karakter").max(80),
-    email: z.string().trim().email("Email tidak valid").max(120),
-    no_hp: z
-      .string()
-      .trim()
-      .regex(/^(\+62|62|0)8[1-9][0-9]{6,11}$/, "Nomor HP Indonesia tidak valid"),
-    blok_rumah: z.string().trim().min(1, "Blok / nomor rumah wajib diisi").max(40),
-    password: z.string().min(8, "Password minimal 8 karakter").max(72),
-    konfirmasi: z.string(),
-  })
-  .refine((d) => d.password === d.konfirmasi, {
-    path: ["konfirmasi"],
-    message: "Konfirmasi password tidak sama",
-  });
-
-/**
- * Memetakan pesan galat dari Supabase Auth ke pesan Bahasa Indonesia yang ramah.
- * Fungsi murni agar dapat diuji secara terpisah. Pencocokan case-insensitive.
- */
 export function mapSignUpError(message: string): string {
   const m = (message ?? "").toLowerCase();
   if (m.includes("registered")) return "Email sudah terdaftar";
   if (m.includes("rate limit")) return "Terlalu banyak percobaan. Coba lagi beberapa saat.";
-  if (m.includes("invalid"))
+  if (m.includes("invalid email") || m.includes("valid email"))
     return "Alamat email tidak dapat digunakan. Periksa kembali email Anda.";
-  return "Pendaftaran gagal. Silakan coba lagi.";
+  if (m.includes("password")) return "Password tidak memenuhi syarat keamanan. " + message;
+
+  return `Pendaftaran gagal: ${message}`;
 }
 
 export const Route = createFileRoute("/register")({
-  head: () => ({ meta: [{ title: "Daftar Warga — WargaConnect" }] }),
+  head: () => ({ meta: [{ title: "Pendaftaran Warga — WargaConnect RT 008/001" }] }),
   component: RegisterPage,
 });
 
-function RegisterPage() {
-  const navigate = useNavigate();
-  const [form, setForm] = useState({
-    nama: "",
-    email: "",
-    no_hp: "",
-    blok_rumah: "",
-    password: "",
-    konfirmasi: "",
-  });
-  const [loading, setLoading] = useState(false);
-
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsed = schema.safeParse(form);
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0].message);
-      return;
-    }
-    setLoading(true);
-    const { error } = await supabase.auth.signUp({
-      email: parsed.data.email,
-      password: parsed.data.password,
-      options: {
-        data: {
-          nama: parsed.data.nama,
-          no_hp: parsed.data.no_hp,
-          blok_rumah: parsed.data.blok_rumah,
-        },
-      },
-    });
-    setLoading(false);
-    if (error) {
-      toast.error(mapSignUpError(error.message));
-      return;
-    }
-    toast.success("Pendaftaran terkirim. Tunggu persetujuan admin RT.");
-    navigate({ to: "/menunggu-persetujuan" });
-  };
-
+export function RegisterPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-gradient-to-br from-background via-secondary/40 to-accent/20">
-      <Card className="w-full max-w-md p-7 rounded-3xl shadow-elevated">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background via-secondary/40 to-accent/20">
+      <Card className="w-full max-w-lg p-8 rounded-3xl shadow-card border space-y-6 text-center">
         <Link
-          to="/login"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition mb-4"
+          to="/"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition justify-center"
         >
-          <ArrowLeft className="size-4" /> Kembali ke Login
+          <ArrowLeft className="size-4" /> Kembali ke Beranda
         </Link>
-        <div className="flex items-center gap-3 mb-5">
-          <div className="size-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center">
-            <UserPlus className="size-5" />
+
+        <div className="size-16 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+          <CreditCard className="size-8" />
+        </div>
+
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight">Pendaftaran Warga Terpusat</h1>
+          <p className="text-sm text-muted-foreground max-w-md mx-auto">
+            Sistem WargaConnect RT 008/001 saat ini menggunakan sistem pendaftaran terpusat oleh
+            **Ketua RT 008/001**.
+          </p>
+        </div>
+
+        <div className="bg-secondary/40 border border-border/60 rounded-2xl p-4 text-left space-y-3 text-xs text-muted-foreground">
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              NIK Anda didaftarkan langsung oleh Ketua RT 008/001 pada Nomor Kartu Keluarga (KK).
+            </span>
           </div>
-          <div>
-            <h1 className="font-bold tracking-tight text-lg">Daftar sebagai Warga</h1>
-            <p className="text-xs text-muted-foreground">
-              Akun akan diaktifkan setelah disetujui admin RT.
-            </p>
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              Tidak ada lagi proses registrasi mandiri atau menunggu persetujuan (ACC warga).
+            </span>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              Setelah NIK didaftarkan, Anda dapat langsung masuk dengan NIK di menu Masuk Akun.
+            </span>
           </div>
         </div>
-        <form onSubmit={onSubmit} className="space-y-3">
-          <Field
-            id="nama"
-            label="Nama Lengkap"
-            value={form.nama}
-            onChange={(v) => setForm({ ...form, nama: v })}
-          />
-          <Field
-            id="email"
-            label="Email"
-            type="email"
-            value={form.email}
-            onChange={(v) => setForm({ ...form, email: v })}
-          />
-          <Field
-            id="no_hp"
-            label="Nomor HP"
-            placeholder="08xxxxxxxxxx"
-            value={form.no_hp}
-            onChange={(v) => setForm({ ...form, no_hp: v })}
-          />
-          <Field
-            id="blok_rumah"
-            label="Blok / Nomor Rumah"
-            placeholder="Mis. B12 / No. 7"
-            value={form.blok_rumah}
-            onChange={(v) => setForm({ ...form, blok_rumah: v })}
-          />
-          <Field
-            id="password"
-            label="Password"
-            type="password"
-            value={form.password}
-            onChange={(v) => setForm({ ...form, password: v })}
-          />
-          <Field
-            id="konfirmasi"
-            label="Konfirmasi Password"
-            type="password"
-            value={form.konfirmasi}
-            onChange={(v) => setForm({ ...form, konfirmasi: v })}
-          />
-          <Button type="submit" className="w-full h-11 rounded-xl mt-2" disabled={loading}>
-            {loading ? <Loader2 className="size-4 animate-spin" /> : "Daftar Sekarang"}
-          </Button>
-        </form>
-        <p className="text-xs text-center text-muted-foreground mt-5">
-          Sudah punya akun?{" "}
-          <Link to="/login" className="text-primary font-semibold">
-            Masuk
-          </Link>
-        </p>
-      </Card>
-    </div>
-  );
-}
 
-function Field({
-  id,
-  label,
-  value,
-  onChange,
-  type = "text",
-  placeholder,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  type?: string;
-  placeholder?: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-xs font-semibold">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="h-10 rounded-xl"
-      />
+        <div className="pt-2 flex flex-col sm:flex-row gap-3">
+          <Link to="/login" className="flex-1">
+            <Button className="w-full h-11 rounded-xl font-medium">Masuk dengan NIK</Button>
+          </Link>
+          <Link to="/" className="flex-1">
+            <Button variant="outline" className="w-full h-11 rounded-xl font-medium">
+              Kembali
+            </Button>
+          </Link>
+        </div>
+
+        <div className="pt-4 border-t flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+          <ShieldCheck className="size-3.5 text-emerald-600" />
+          Ketua RT 008/001 — Pengelolaan Data Warga & Kartu Keluarga (KK)
+        </div>
+      </Card>
     </div>
   );
 }

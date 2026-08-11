@@ -1,22 +1,32 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Wallet,
   Megaphone,
   ShieldCheck,
   TrendingUp,
   Sparkles,
-  ArrowRight,
   CheckCircle2,
   BarChart3,
   Bell,
   Receipt,
-  Smartphone,
   Lock,
+  Users,
+  FileCheck,
+  Home,
+  HeartHandshake,
+  Image as ImageIcon,
+  ExternalLink,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import heroImg from "@/assets/hero-community.jpg";
+import kerjabaktiImg from "@/assets/kerjabakti.jpeg";
+import musyawarahImg from "@/assets/musyawarah.jpeg";
+import posyanduImg from "@/assets/posyandu.jpeg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -37,36 +47,53 @@ export const Route = createFileRoute("/")({
   component: Landing,
 });
 
-function Nav() {
+function Nav({
+  activeTab,
+  onTabChange,
+  tabsRef,
+}: {
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  tabsRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const handleNav = (tab: string) => {
+    onTabChange(tab);
+    tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const navItems = [
+    { id: "beranda", label: "Beranda" },
+    { id: "profil", label: "Profil" },
+    { id: "layanan", label: "Layanan" },
+  ];
+
   return (
     <header className="sticky top-0 z-50 backdrop-blur-xl bg-background/70 border-b border-border/60">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5">
-          <div className="size-9 rounded-xl bg-primary flex items-center justify-center shadow-elevated">
-            <span className="text-primary-foreground font-bold">W</span>
-          </div>
+          <img
+            src="/apple-touch-icon.png"
+            alt="WargaConnect"
+            className="size-8 rounded-full object-cover shrink-0 shadow-sm"
+          />
           <span className="font-bold tracking-tight text-lg">WargaConnect</span>
         </Link>
         <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-muted-foreground">
-          <a href="#fitur" className="hover:text-foreground transition">
-            Fitur
-          </a>
-          <a href="#preview" className="hover:text-foreground transition">
-            Tampilan
-          </a>
-          <a href="#manfaat" className="hover:text-foreground transition">
-            Manfaat
-          </a>
-          <a href="#faq" className="hover:text-foreground transition">
-            FAQ
-          </a>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => handleNav(item.id)}
+              className={`hover:text-foreground transition ${
+                activeTab === item.id ? "text-foreground font-semibold" : ""
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" asChild size="sm">
-            <Link to="/login">Masuk Aplikasi</Link>
-          </Button>
           <Button asChild size="sm" className="rounded-full">
-            <Link to="/register">Daftar Warga</Link>
+            <Link to="/login">Masuk Akun</Link>
           </Button>
         </div>
       </div>
@@ -85,33 +112,24 @@ function Hero() {
           variant="secondary"
           className="rounded-full px-4 py-1.5 mb-6 bg-accent text-accent-foreground border-0"
         >
-          <Sparkles className="size-3.5 mr-1.5" /> Aplikasi internal warga RT
+          <Sparkles className="size-3.5 mr-1.5" /> Aplikasi internal warga RT 008/001
         </Badge>
         <h1 className="text-5xl md:text-6xl font-extrabold tracking-tight text-balance leading-[1.05]">
           Semua kebutuhan warga
           <br />
-          dalam satu <span className="text-primary">aplikasi modern</span>.
+          dalam satu <span className="text-primary">website modern</span>.
         </h1>
         <p className="mt-6 text-lg text-muted-foreground max-w-2xl mx-auto text-pretty">
-          Tagihan, pengumuman, laporan kas, dan aktivitas lingkungan kini lebih transparan dan mudah
-          diakses — kapan saja, dari ponsel Anda.
+          Pembayaran iuran, transparansi kas RT, pengumuman resmi, layanan surat pengantar, dan
+          pengaduan warga terkelola rapi dalam satu sistem.
         </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Button asChild size="lg" className="rounded-full h-12 px-7 shadow-elevated">
-            <Link to="/login">
-              Masuk ke WargaConnect <ArrowRight className="ml-1.5 size-4" />
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="lg" className="rounded-full h-12 px-7">
-            <Link to="/register">Daftar sebagai Warga</Link>
-          </Button>
-        </div>
+
         <div className="mt-6 flex items-center justify-center gap-6 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="size-3.5 text-success" /> Aman & terenkripsi
           </span>
           <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5 text-success" /> Mobile-first & PWA ready
+            <CheckCircle2 className="size-3.5 text-success" /> Cepat & responsif
           </span>
         </div>
 
@@ -134,52 +152,347 @@ function Hero() {
 
 const features = [
   {
-    icon: Receipt,
-    title: "Tagihan Digital",
-    desc: "Lihat tagihan iuran bulanan dan bayar langsung dari aplikasi.",
+    icon: Users,
+    title: "Administrasi Kependudukan",
+    desc: "Pengantar pembuatan KTP-el, Kartu Keluarga (KK), Kartu Identitas Anak (KIA), serta pendaftaran warga baru atau pindahan.",
   },
   {
-    icon: Wallet,
-    title: "Kas Transparan",
-    desc: "Pemasukan dan pengeluaran kas RT bisa dipantau seluruh warga.",
+    icon: FileCheck,
+    title: "Pencatatan Sipil",
+    desc: "Pengantar untuk penerbitan Akta Kelahiran, Akta Kematian, Akta Pernikahan, dan Akta Perceraian.",
   },
   {
-    icon: Megaphone,
-    title: "Pengumuman",
-    desc: "Informasi kerja bakti, rapat, dan kegiatan langsung ke ponsel.",
+    icon: Home,
+    title: "Keterangan Domisili",
+    desc: "Surat keterangan tempat tinggal untuk urusan perbankan, lamaran kerja, atau pembukaan usaha lokal.",
   },
   {
-    icon: BarChart3,
-    title: "Analitik Real-time",
-    desc: "Statistik kas, partisipasi, dan tren keuangan setiap saat.",
-  },
-  {
-    icon: Bell,
-    title: "Notifikasi Otomatis",
-    desc: "Reminder pembayaran dan pengumuman penting tanpa terlewat.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Verifikasi Aman",
-    desc: "Bukti pembayaran diverifikasi pengurus dengan satu sentuhan.",
+    icon: HeartHandshake,
+    title: "Surat Keterangan Tidak Mampu (SKTM)",
+    desc: "Dokumen awal untuk mengajukan bantuan sosial, beasiswa pendidikan, atau jaminan kesehatan gratis.",
   },
 ];
 
-function Features() {
+/* Features data is now rendered inside LayananTab */
+
+/* Preview data is now rendered inside ProfilTab */
+
+const benefits = [
+  {
+    icon: Wallet,
+    title: "Transparansi Kas RT",
+    desc: "Setiap laporan pemasukan dan pengeluaran kas RT dicatat oleh Bendahara dan terbuka transparan untuk seluruh warga.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Sistem Keamanan Berbasis Peran",
+    desc: "Akses diatur ketat sesuai peran (Warga, Admin RT, Bendahara, Superadmin) dengan verifikasi akun oleh pengurus.",
+  },
+  {
+    icon: Receipt,
+    title: "Verifikasi Iuran & Pembayaran",
+    desc: "Kemudahan unggah bukti transfer iuran warga, pelacakan status tagihan real-time, serta konfirmasi lunas instan.",
+  },
+];
+
+/* Benefits data is now rendered inside BerandaTab */
+
+function CTA() {
   return (
-    <section id="fitur" className="max-w-6xl mx-auto px-6 py-24">
+    <section className="max-w-6xl mx-auto px-6 pb-24">
+      <div className="rounded-[2rem] bg-primary text-primary-foreground p-12 md:p-16 text-center relative overflow-hidden shadow-glow">
+        <div className="absolute -top-20 -right-20 size-72 rounded-full bg-white/10 blur-3xl" />
+        <div className="absolute -bottom-20 -left-20 size-72 rounded-full bg-white/10 blur-3xl" />
+        <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight relative">
+          Platform website RT modern untuk lingkungan Anda.
+        </h2>
+        <p className="mt-4 text-primary-foreground/80 max-w-xl mx-auto relative">
+          Kemudahan pengajuan surat pengantar, verifikasi iuran transparan, dan penanganan pengaduan
+          warga dalam satu website resmi RT 008/001.
+        </p>
+        <div className="mt-8 flex justify-center gap-3 relative">
+          <Button
+            asChild
+            size="lg"
+            variant="secondary"
+            className="rounded-full h-12 px-7 shadow-lg"
+          >
+            <Link to="/login">Masuk Akun</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-t border-border">
+      <div className="max-w-6xl mx-auto px-6 py-10 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/apple-touch-icon.png"
+            alt="WargaConnect"
+            className="size-7 rounded-full object-cover shrink-0"
+          />
+          <span className="font-semibold">WargaConnect</span>
+          <span className="text-xs text-muted-foreground ml-2">© 2026</span>
+        </div>
+        <p className="text-xs text-muted-foreground">Dibuat untuk RT 008/001.</p>
+      </div>
+    </footer>
+  );
+}
+
+function Landing() {
+  const [activeTab, setActiveTab] = useState("beranda");
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  const handleTabChange = useCallback((tab: string) => {
+    setActiveTab(tab);
+  }, []);
+
+  return (
+    <div>
+      <Nav activeTab={activeTab} onTabChange={handleTabChange} tabsRef={tabsRef} />
+      <main>
+        <Hero />
+
+        {/* Tabbed section: BERANDA / PROFIL / LAYANAN */}
+        <section
+          ref={tabsRef}
+          id="tabs-section"
+          className="max-w-6xl mx-auto px-6 py-24 scroll-mt-20"
+        >
+          <Tabs value={activeTab} onValueChange={handleTabChange}>
+            <TabsContent value="beranda">
+              <BerandaTab />
+            </TabsContent>
+            <TabsContent value="profil">
+              <ProfilTab />
+            </TabsContent>
+            <TabsContent value="layanan">
+              <LayananTab />
+            </TabsContent>
+          </Tabs>
+        </section>
+
+        <CTA />
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+/* ── Tab Content Components ─────────────────────────────── */
+
+function BerandaTab() {
+  return (
+    <div className="grid md:grid-cols-2 gap-12 items-center">
+      <div>
+        <Badge variant="secondary" className="mb-4 rounded-full">
+          Beranda
+        </Badge>
+        <h2 className="text-4xl font-bold tracking-tight text-balance">
+          Lebih tenang untuk pengurus, lebih percaya untuk warga.
+        </h2>
+        <p className="mt-4 text-muted-foreground">
+          WargaConnect menyatukan pencatatan kas RT, verifikasi iuran warga, layanan surat digital,
+          dan pusat pengaduan lingkungan dalam satu portal yang terstruktur.
+        </p>
+      </div>
+      <div className="space-y-3">
+        {benefits.map((b) => (
+          <Card
+            key={b.title}
+            className="p-5 rounded-2xl flex gap-4 items-start border hover:border-primary/30 transition"
+          >
+            <div className="size-10 rounded-xl bg-accent text-primary flex items-center justify-center shrink-0">
+              <b.icon className="size-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold">{b.title}</h3>
+              <p className="text-sm text-muted-foreground mt-1">{b.desc}</p>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type ActivityItem = {
+  id: number;
+  title: string;
+  desc: string;
+  detail: string;
+  image: string;
+  sourceUrl: string;
+};
+
+function ProfilTab() {
+  const [selectedActivity, setSelectedActivity] = useState<ActivityItem | null>(null);
+
+  const activities: ActivityItem[] = [
+    {
+      id: 1,
+      title: "Kerja Bakti & Kebersihan Lingkungan",
+      desc: "Gotong royong rutin warga RT 008/001 dalam menjaga kebersihan, kerapihan, dan kenyamanan lingkungan.",
+      detail:
+        "Kegiatan kerja bakti dilaksanakan secara berkala oleh seluruh warga RT 008/001 untuk pembersihan saluran air, penataan lingkungan, dan perawatan fasilitas umum agar senantiasa asri dan bersih.",
+      image: kerjabaktiImg,
+      sourceUrl: "https://id.pinterest.com/pin/818388563532840887/",
+    },
+    {
+      id: 2,
+      title: "Musyawarah & Rembuk RT",
+      desc: "Pertemuan berkala pengurus dan warga untuk penyampaian aspirasi serta koordinasi kegiatan RT 008/001.",
+      detail:
+        "Musyawarah RT 008/001 merupakan wadah silaturahmi terbuka antarwarga untuk pembahasan program lingkungan, transparansi keuangan kas, serta penampungan aspirasi dan masukan.",
+      image: musyawarahImg,
+      sourceUrl: "https://id.pinterest.com/pin/805018502155441666/",
+    },
+    {
+      id: 3,
+      title: "Posyandu & Kesehatan Keluarga",
+      desc: "Pemeriksaan kesehatan rutin dan pelayanan Posyandu untuk balita, anak-anak, serta lansia di RT 008/001.",
+      detail:
+        "Pelayanan Posyandu warga RT 008/001 mencakup penimbangan balita, pemberian vitamin & gizi tambahan, imunisasi rutin, serta pemeriksaan kesehatan lansia secara berkala.",
+      image: posyanduImg,
+      sourceUrl: "https://id.pinterest.com/pin/1082975041713607867/",
+    },
+  ];
+
+  return (
+    <div>
+      <div className="text-center max-w-2xl mx-auto mb-12">
+        <Badge variant="secondary" className="mb-4 rounded-full">
+          Profil
+        </Badge>
+        <h2 className="text-4xl font-bold tracking-tight text-balance">Ragam kegiatan Warga</h2>
+        <p className="mt-3 text-muted-foreground">
+          Gambaran aktivitas lingkungan dan inisiatif warga yang terdokumentasi serta terintegrasi
+          dalam platform WargaConnect.
+        </p>
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-6">
+        {activities.map((act) => (
+          <Card
+            key={act.id}
+            onClick={() => setSelectedActivity(act)}
+            className="p-5 rounded-3xl border border-border hover:shadow-elevated hover:-translate-y-1 transition-all duration-300 bg-card flex flex-col justify-between cursor-pointer group"
+          >
+            <div>
+              {/* Foto Kegiatan */}
+              <div className="w-full h-48 rounded-2xl overflow-hidden bg-muted border border-border/80 relative">
+                <img
+                  src={act.image}
+                  alt={act.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                />
+              </div>
+
+              {/* Teks Sumber Gambar (Ukuran lebih kecil dari judul & deskripsi) */}
+              <p className="mt-2 text-[10px] text-muted-foreground flex items-center gap-1">
+                <span>Sumber gambar:</span>
+                <a
+                  href={act.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-muted-foreground hover:text-primary underline font-medium inline-flex items-center gap-0.5 transition-colors"
+                >
+                  Pinterest
+                  <ExternalLink className="size-2.5" />
+                </a>
+              </p>
+
+              {/* Detail Info Kegiatan: Judul & Deskripsi Saja */}
+              <div className="mt-3">
+                <h3 className="font-semibold text-base tracking-tight">{act.title}</h3>
+                <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">{act.desc}</p>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Modal Popup Detail Kegiatan: Judul, Foto, & Deskripsi Saja */}
+      <Dialog open={!!selectedActivity} onOpenChange={(open) => !open && setSelectedActivity(null)}>
+        <DialogContent className="rounded-3xl max-w-lg p-6 border border-border shadow-glow">
+          {selectedActivity && (
+            <div>
+              <DialogHeader className="pb-3 border-b border-border/60">
+                <DialogTitle className="text-xl font-bold tracking-tight text-left">
+                  {selectedActivity.title}
+                </DialogTitle>
+              </DialogHeader>
+
+              <div className="mt-4 space-y-4">
+                {/* Foto Utama Kegiatan di Modal */}
+                <div className="relative w-full h-56 rounded-2xl overflow-hidden bg-muted border border-border/80">
+                  <img
+                    src={selectedActivity.image}
+                    alt={selectedActivity.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                {/* Teks Sumber Gambar (Ukuran lebih kecil dari judul & deskripsi) */}
+                <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                  <span>Sumber gambar:</span>
+                  <a
+                    href={selectedActivity.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-muted-foreground hover:text-primary underline font-medium inline-flex items-center gap-0.5 transition-colors"
+                  >
+                    Pinterest
+                    <ExternalLink className="size-2.5" />
+                  </a>
+                </p>
+
+                {/* Deskripsi Saja */}
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {selectedActivity.detail}
+                </p>
+              </div>
+
+              <div className="mt-6 flex justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full px-6"
+                  onClick={() => setSelectedActivity(null)}
+                >
+                  Tutup
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function LayananTab() {
+  return (
+    <div>
       <div className="text-center max-w-2xl mx-auto mb-14">
         <Badge variant="secondary" className="mb-4 rounded-full">
-          Fitur
+          Layanan
         </Badge>
         <h2 className="text-4xl font-bold tracking-tight text-balance">
           Semua aktivitas warga, terhubung rapi
         </h2>
         <p className="mt-3 text-muted-foreground">
-          Dirancang khusus untuk satu lingkungan RT agar lebih dekat, transparan, dan modern.
+          Dirancang khusus untuk satu lingkungan RT 008/001 agar lebih dekat, transparan, dan
+          modern.
         </p>
       </div>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid sm:grid-cols-2 gap-6 max-w-4xl mx-auto">
         {features.map((f) => (
           <Card
             key={f.title}
@@ -193,253 +506,6 @@ function Features() {
           </Card>
         ))}
       </div>
-    </section>
-  );
-}
-
-function Preview() {
-  return (
-    <section id="preview" className="bg-secondary/40 py-24 border-y border-border">
-      <div className="max-w-6xl mx-auto px-6">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <Badge variant="secondary" className="mb-4 rounded-full">
-            Tampilan Aplikasi
-          </Badge>
-          <h2 className="text-4xl font-bold tracking-tight">Bersih, modern, dan ramah dipakai</h2>
-        </div>
-        <div className="grid md:grid-cols-3 gap-6">
-          <Card className="p-6 rounded-3xl shadow-card">
-            <Smartphone className="size-6 text-primary mb-3" />
-            <h3 className="font-semibold">Aplikasi Warga</h3>
-            <p className="text-sm text-muted-foreground mt-2">
-              Akses tagihan, pengumuman, dan kas dari ponsel kapan saja.
-            </p>
-            <div className="mt-5 p-4 rounded-2xl bg-background border">
-              <p className="text-xs text-muted-foreground">Saldo Kas RT</p>
-              <p className="text-2xl font-bold mt-1">Rp 42.750.000</p>
-              <div className="mt-3 flex gap-1.5 h-12 items-end">
-                {[40, 60, 45, 80, 55, 90, 70].map((h, i) => (
-                  <div
-                    key={i}
-                    className="flex-1 bg-primary/20 rounded-sm"
-                    style={{ height: `${h}%` }}
-                  />
-                ))}
-              </div>
-            </div>
-          </Card>
-          <Card className="p-6 rounded-3xl shadow-card">
-            <ShieldCheck className="size-6 text-success mb-3" />
-            <h3 className="font-semibold">Verifikasi Pembayaran</h3>
-            <p className="text-sm text-muted-foreground mt-2">
-              Bendahara memverifikasi bukti transfer dengan satu klik.
-            </p>
-            <div className="mt-5 space-y-2">
-              {[
-                { n: "Bpk. Bambang", s: "Lunas", c: "success" },
-                { n: "Ibu Dian", s: "Pending", c: "warning" },
-                { n: "Bpk. Joko", s: "Belum Bayar", c: "destructive" },
-              ].map((r) => (
-                <div
-                  key={r.n}
-                  className="flex items-center justify-between p-3 rounded-xl bg-secondary/50 text-sm"
-                >
-                  <span className="font-medium">{r.n}</span>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-md ${r.c === "success" ? "bg-success/10 text-success" : r.c === "warning" ? "bg-warning/15 text-warning-foreground" : "bg-destructive/10 text-destructive"}`}
-                  >
-                    {r.s}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Card>
-          <Card className="p-6 rounded-3xl shadow-card">
-            <TrendingUp className="size-6 text-info mb-3" />
-            <h3 className="font-semibold">Analitik Komunitas</h3>
-            <p className="text-sm text-muted-foreground mt-2">
-              Lihat partisipasi warga dan kesehatan keuangan setiap saat.
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-xl bg-background border">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Iuran</p>
-                <p className="text-xl font-bold mt-1">84%</p>
-              </div>
-              <div className="p-3 rounded-xl bg-background border">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  Warga Aktif
-                </p>
-                <p className="text-xl font-bold mt-1">142</p>
-              </div>
-            </div>
-          </Card>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const benefits = [
-  {
-    icon: Wallet,
-    title: "Kas RT lebih transparan",
-    desc: "Setiap pemasukan dan pengeluaran tercatat dan terbuka untuk warga.",
-  },
-  {
-    icon: Lock,
-    title: "Aman & terpercaya",
-    desc: "Akses diatur per peran — Admin RT dan Warga punya tampilan masing-masing.",
-  },
-  {
-    icon: TrendingUp,
-    title: "Partisipasi warga meningkat",
-    desc: "Reminder otomatis membantu kepatuhan iuran tanpa harus ditagih manual.",
-  },
-];
-
-function Benefits() {
-  return (
-    <section id="manfaat" className="max-w-6xl mx-auto px-6 py-24">
-      <div className="grid md:grid-cols-2 gap-12 items-center">
-        <div>
-          <Badge variant="secondary" className="mb-4 rounded-full">
-            Manfaat
-          </Badge>
-          <h2 className="text-4xl font-bold tracking-tight text-balance">
-            Lebih tenang untuk pengurus, lebih percaya untuk warga.
-          </h2>
-          <p className="mt-4 text-muted-foreground">
-            WargaConnect menggantikan grup chat yang berantakan dan buku kas manual dengan satu
-            aplikasi yang rapi dan modern.
-          </p>
-        </div>
-        <div className="space-y-3">
-          {benefits.map((b) => (
-            <Card
-              key={b.title}
-              className="p-5 rounded-2xl flex gap-4 items-start border hover:border-primary/30 transition"
-            >
-              <div className="size-10 rounded-xl bg-accent text-primary flex items-center justify-center shrink-0">
-                <b.icon className="size-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold">{b.title}</h3>
-                <p className="text-sm text-muted-foreground mt-1">{b.desc}</p>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const faqs = [
-  {
-    q: "Apakah aplikasi ini untuk satu RT saja?",
-    a: "Ya, WargaConnect dirancang khusus sebagai aplikasi internal untuk satu lingkungan RT atau komunitas.",
-  },
-  {
-    q: "Apa saja yang bisa dilihat warga?",
-    a: "Warga dapat melihat tagihan, riwayat pembayaran, pengumuman, kegiatan, dan laporan kas RT secara transparan.",
-  },
-  {
-    q: "Apakah pengurus punya tampilan berbeda?",
-    a: "Ya. Admin RT memiliki dashboard analitik, manajemen warga, dan verifikasi pembayaran tersendiri.",
-  },
-  {
-    q: "Apakah bisa dipakai di ponsel?",
-    a: "Tentu. Tampilan dirancang mobile-first dan dapat dipasang sebagai aplikasi (PWA).",
-  },
-];
-
-function Faq() {
-  return (
-    <section id="faq" className="max-w-3xl mx-auto px-6 py-24">
-      <div className="text-center mb-10">
-        <Badge variant="secondary" className="mb-4 rounded-full">
-          FAQ
-        </Badge>
-        <h2 className="text-4xl font-bold tracking-tight">Pertanyaan yang sering ditanyakan</h2>
-      </div>
-      <div className="space-y-3">
-        {faqs.map((f) => (
-          <Card key={f.q} className="p-5 rounded-2xl">
-            <h3 className="font-semibold">{f.q}</h3>
-            <p className="text-sm text-muted-foreground mt-1.5">{f.a}</p>
-          </Card>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CTA() {
-  return (
-    <section className="max-w-6xl mx-auto px-6 pb-24">
-      <div className="rounded-[2rem] bg-primary text-primary-foreground p-12 md:p-16 text-center relative overflow-hidden shadow-glow">
-        <div className="absolute -top-20 -right-20 size-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-20 -left-20 size-72 rounded-full bg-white/10 blur-3xl" />
-        <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight relative">
-          Platform komunitas RT modern untuk lingkungan Anda.
-        </h2>
-        <p className="mt-4 text-primary-foreground/80 max-w-xl mx-auto relative">
-          Kelola administrasi warga, keuangan, dan komunikasi RT dalam satu aplikasi terintegrasi
-          yang rapi, transparan, dan mudah dipakai.
-        </p>
-        <div className="mt-8 flex justify-center gap-3 relative">
-          <Button
-            asChild
-            size="lg"
-            variant="secondary"
-            className="rounded-full h-12 px-7 shadow-lg"
-          >
-            <Link to="/login">Masuk ke WargaConnect</Link>
-          </Button>
-          <Button
-            asChild
-            size="lg"
-            variant="outline"
-            className="rounded-full h-12 px-7 bg-transparent border-white/30 text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
-          >
-            <Link to="/register">Daftar sebagai Warga</Link>
-          </Button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="border-t border-border">
-      <div className="max-w-6xl mx-auto px-6 py-10 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
-          <div className="size-8 rounded-lg bg-primary flex items-center justify-center">
-            <span className="text-primary-foreground font-bold text-sm">W</span>
-          </div>
-          <span className="font-semibold">WargaConnect</span>
-          <span className="text-xs text-muted-foreground ml-2">© 2026</span>
-        </div>
-        <p className="text-xs text-muted-foreground">Dibuat untuk komunitas Indonesia.</p>
-      </div>
-    </footer>
-  );
-}
-
-function Landing() {
-  return (
-    <div>
-      <Nav />
-      <main>
-        <Hero />
-        <Features />
-        <Preview />
-        <Benefits />
-        <Faq />
-        <CTA />
-      </main>
-      <Footer />
     </div>
   );
 }

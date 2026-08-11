@@ -13,6 +13,7 @@ export type Profile = {
   status?: string | null;
   profile_completed?: boolean | null;
   rejected_reason?: string | null;
+  nik?: string | null;
 };
 
 type State = {
@@ -94,4 +95,19 @@ export function homeForRole(role: AppRole): string {
   if (role === "admin") return "/admin";
   if (role === "bendahara") return "/bendahara";
   return "/warga";
+}
+
+export function getRoleLabel(role: AppRole): string {
+  switch (role) {
+    case "superadmin":
+      return "Admin RT 008/001";
+    case "admin":
+      return "Ketua RT 008/001";
+    case "bendahara":
+      return "Bendahara RT 008/001";
+    case "warga":
+      return "Warga RT 008/001";
+    default:
+      return role;
+  }
 }

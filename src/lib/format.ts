@@ -24,6 +24,25 @@ export const waktuRelatif = (d: string | Date) => {
   return tanggalSingkat(d);
 };
 
+export function formatDDMMYYYY(d?: string | Date | null): string {
+  if (!d) return "—";
+  if (typeof d === "string" && d.includes("-")) {
+    const parts = d.split("T")[0].split("-");
+    if (parts.length === 3) {
+      const [year, month, day] = parts;
+      if (year.length === 4 && month.length === 2 && day.length === 2) {
+        return `${day}/${month}/${year}`;
+      }
+    }
+  }
+  const dateObj = typeof d === "string" ? new Date(d) : d;
+  if (isNaN(dateObj.getTime())) return String(d);
+  const day = String(dateObj.getDate()).padStart(2, "0");
+  const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const year = dateObj.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
 /** Export array of objects to CSV with BOM UTF-8 (Excel-friendly) */
 export function exportCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const BOM = "\uFEFF";
@@ -42,4 +61,14 @@ export function exportCsv(filename: string, headers: string[], rows: (string | n
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+} /** Format angka dengan titik separator ribuan (misal: 3000000 -> 3.000.000) */
+export function formatRibuan(n: string | number): string {
+  const numStr = String(n ?? "").replace(/\D/g, "");
+  if (!numStr) return "";
+  return new Intl.NumberFormat("id-ID").format(Number(numStr));
+}
+
+/** Parse string angka dengan titik separator ribuan kembali menjadi number */
+export function parseRibuan(s: string): number {
+  return Number(String(s ?? "").replace(/\D/g, "")) || 0;
 }

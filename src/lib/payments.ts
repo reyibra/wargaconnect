@@ -49,14 +49,22 @@ export async function verifyPayment({
   if (error) return { ok: false, error: error.message };
 
   if (accept) {
-    await supabase.from("finance_transactions").insert({
-      tipe: "masuk",
-      kategori: "Iuran Warga",
-      nominal: payment.nominal,
-      deskripsi: `Pembayaran ${payment.bills?.judul ?? ""} oleh ${payment.profiles?.nama ?? ""}`,
-      payment_id: payment.id,
-      created_by: actorId,
-    });
+    const { data: existingTx } = await supabase
+      .from("finance_transactions")
+      .select("id")
+      .eq("payment_id", payment.id)
+      .maybeSingle();
+
+    if (!existingTx) {
+      await supabase.from("finance_transactions").insert({
+        tipe: "masuk",
+        kategori: "Iuran Warga",
+        nominal: payment.nominal,
+        deskripsi: `Pembayaran ${payment.bills?.judul ?? ""} oleh ${payment.profiles?.nama ?? ""}`,
+        payment_id: payment.id,
+        created_by: actorId,
+      });
+    }
   }
 
   await supabase.from("notifications").insert({

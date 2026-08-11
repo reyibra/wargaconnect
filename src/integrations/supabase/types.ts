@@ -77,6 +77,7 @@ export type Database = {
           judul: string;
           kategori: Database["public"]["Enums"]["announcement_category"];
           pinned: boolean;
+          tanggal_kegiatan: string | null;
           updated_at: string;
         };
         Insert: {
@@ -88,6 +89,7 @@ export type Database = {
           judul: string;
           kategori?: Database["public"]["Enums"]["announcement_category"];
           pinned?: boolean;
+          tanggal_kegiatan?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -99,6 +101,7 @@ export type Database = {
           judul?: string;
           kategori?: Database["public"]["Enums"]["announcement_category"];
           pinned?: boolean;
+          tanggal_kegiatan?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -585,7 +588,14 @@ export type Database = {
       mask_nik: { Args: { _nik: string }; Returns: string };
     };
     Enums: {
-      announcement_category: "umum" | "kegiatan" | "darurat" | "maintenance" | "keuangan";
+      announcement_category:
+        | "umum"
+        | "kegiatan"
+        | "darurat"
+        | "maintenance"
+        | "keuangan"
+        | "lain-lain"
+        | "lain lain";
       app_role: "superadmin" | "admin" | "bendahara" | "warga";
       bill_status: "draft" | "pending_approval" | "approved" | "archived";
       complaint_status: "pending" | "processing" | "completed" | "rejected";
@@ -717,7 +727,15 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      announcement_category: ["umum", "kegiatan", "darurat", "maintenance", "keuangan"],
+      announcement_category: [
+        "umum",
+        "kegiatan",
+        "darurat",
+        "maintenance",
+        "keuangan",
+        "lain-lain",
+        "lain lain",
+      ],
       app_role: ["superadmin", "admin", "bendahara", "warga"],
       bill_status: ["draft", "pending_approval", "approved", "archived"],
       complaint_status: ["pending", "processing", "completed", "rejected"],

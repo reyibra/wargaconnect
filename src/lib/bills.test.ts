@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   billStatus,
   myBills,
+  isBillOverdue,
+  calculateTotalUnpaid,
+  calculateTotalPaid,
   type BillLike,
   type PaymentLike,
   type BillPaymentStatus,
@@ -183,3 +186,47 @@ describe("myBills properties", () => {
     }
   });
 });
+
+describe("isBillOverdue", () => {
+  it("returns false for missing or null due_date", () => {
+    expect(isBillOverdue(null)).toBe(false);
+    expect(isBillOverdue(undefined)).toBe(false);
+    expect(isBillOverdue("")).toBe(false);
+  });
+
+  it("returns true for a past due_date", () => {
+    const past = new Date(Date.now() - 86400000 * 2).toISOString();
+    expect(isBillOverdue(past)).toBe(true);
+  });
+
+  it("returns false for a future due_date", () => {
+    const future = new Date(Date.now() + 86400000 * 10).toISOString();
+    expect(isBillOverdue(future)).toBe(false);
+  });
+});
+
+describe("calculateTotalUnpaid and calculateTotalPaid", () => {
+  const testBills = [
+    { id: "b1", status: "approved", target_user_id: "u1", nominal: 1000000 },
+    { id: "b2", status: "archived", target_user_id: "u2", nominal: 5000000 },
+    { id: "b3", status: "pending_approval", target_user_id: null, nominal: 2000000 },
+  ];
+  const payments = [
+    { bill_id: "b1", nominal: 1000000, status: "lunas" },
+    { bill_id: "b2", nominal: 5000000, status: "lunas" },
+  ];
+
+  it("excludes archived and pending_approval bills from total unpaid calculation", () => {
+    const unpaid = calculateTotalUnpaid(testBills, []);
+    expect(unpaid).toBe(1000000);
+  });
+
+  it("calculates paid total correctly for approved bills only", () => {
+    const paid = calculateTotalPaid(testBills, payments);
+    expect(paid).toBe(1000000);
+    const unpaid = calculateTotalUnpaid(testBills, payments);
+    expect(unpaid).toBe(0);
+  });
+});
+
+

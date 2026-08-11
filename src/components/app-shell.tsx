@@ -75,15 +75,6 @@ type Notif = {
   created_at: string;
 };
 
-type ActivityLog = {
-  id: string;
-  aksi: string;
-  entitas: string | null;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  user_id: string | null;
-};
-
 // ============================================================
 // Notification Panel (Sheet from right)
 // ============================================================
@@ -162,74 +153,6 @@ function NotifPanel({
 }
 
 // ============================================================
-// Activity Log Panel (Sheet from right)
-// ============================================================
-function LogPanel({
-  open,
-  onOpenChange,
-  logs,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  logs: ActivityLog[];
-}) {
-  const labelFor = (aksi: string) => {
-    const map: Record<string, string> = {
-      approve_user: "Menyetujui pendaftaran warga",
-      reject_user: "Menolak pendaftaran warga",
-      create_bill: "Membuat tagihan baru",
-      approve_bill: "Menyetujui tagihan",
-      reject_bill: "Menolak tagihan",
-      verify_payment: "Memverifikasi pembayaran",
-      reject_payment: "Menolak pembayaran",
-      create_expense_request: "Mengajukan pengeluaran",
-      approve_expense: "Menyetujui pengeluaran",
-      reject_expense: "Menolak pengeluaran",
-      create_announcement: "Membuat pengumuman",
-      update_announcement: "Mengupdate pengumuman",
-      update_complaint_status: "Mengubah status keluhan",
-      create_transaction: "Mencatat transaksi kas",
-    };
-    return map[aksi] ?? aksi.replace(/_/g, " ");
-  };
-
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-[380px] sm:w-[420px] p-0 gap-0">
-        <SheetHeader className="px-5 py-4 border-b">
-          <SheetTitle className="text-base">Log Aktivitas</SheetTitle>
-          <SheetDescription className="sr-only">Riwayat aktivitas sistem</SheetDescription>
-        </SheetHeader>
-        <div className="overflow-y-auto flex-1 max-h-[calc(100vh-80px)]">
-          {logs.length === 0 ? (
-            <div className="py-16 text-center text-muted-foreground text-sm">
-              <ScrollText className="size-8 mx-auto mb-2 opacity-40" />
-              Belum ada aktivitas
-            </div>
-          ) : (
-            <div className="divide-y">
-              {logs.map((l) => (
-                <div key={l.id} className="px-5 py-3.5 flex gap-3">
-                  <div className="size-9 rounded-lg bg-secondary flex items-center justify-center shrink-0 mt-0.5">
-                    <ScrollText className="size-4 text-muted-foreground" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium leading-tight">{labelFor(l.aksi)}</p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {waktuRelatif(l.created_at)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-// ============================================================
 // Inner shell (uses useSidebar, must be inside SidebarProvider)
 // ============================================================
 function AppShellInner({
@@ -248,8 +171,6 @@ function AppShellInner({
   // Notifications state
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
 
   const userId = profile?.id;
 
@@ -265,28 +186,9 @@ function AppShellInner({
     setNotifs((data ?? []) as Notif[]);
   }, [userId]);
 
-  // Load activity logs
-  const loadLogs = useCallback(async () => {
-    if (!userId) return;
-    let query = supabase
-      .from("activity_logs")
-      .select("id,aksi,entitas,metadata,created_at,user_id")
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    // Non-superadmin hanya lihat log sendiri (RLS juga filter, tapi ini untuk konsistensi UI)
-    if (role !== "superadmin") {
-      query = query.eq("user_id", userId);
-    }
-
-    const { data } = await query;
-    setLogs((data ?? []) as ActivityLog[]);
-  }, [userId, role]);
-
   useEffect(() => {
     void loadNotifs();
-    void loadLogs();
-  }, [loadNotifs, loadLogs]);
+  }, [loadNotifs]);
 
   // Realtime notifications
   useEffect(() => {
@@ -333,12 +235,14 @@ function AppShellInner({
       <Sidebar side="left" variant="sidebar" collapsible="icon" className="border-r">
         <SidebarHeader className="p-4">
           <div className="flex items-center gap-2.5">
-            <div className={`size-9 rounded-xl ${accentColor} flex items-center justify-center`}>
-              <span className="text-primary-foreground font-bold text-sm">W</span>
-            </div>
+            <img
+              src="/apple-touch-icon.png"
+              alt="WargaConnect"
+              className="size-8 rounded-full object-cover shrink-0"
+            />
             <div className="group-data-[collapsible=icon]:hidden">
               <p className="font-bold leading-tight text-sm">WargaConnect</p>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
+              <p className="text-[10px] text-muted-foreground font-medium tracking-wider">
                 {roleLabel}
               </p>
             </div>
@@ -371,20 +275,6 @@ function AppShellInner({
                 )}
               </SidebarMenuItem>
             ))}
-
-            {/* Activity Log nav item */}
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                onClick={() => {
-                  setLogOpen(true);
-                  if (isMobile) setOpenMobile(false);
-                }}
-                tooltip="Log Aktivitas"
-              >
-                <ScrollText className="size-4" />
-                <span>Log Aktivitas</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
           </SidebarMenu>
         </SidebarContent>
 
@@ -416,19 +306,35 @@ function AppShellInner({
         <header className="h-14 bg-card/80 backdrop-blur-xl border-b sticky top-0 z-30 flex items-center justify-between px-4 md:px-6">
           <div className="flex items-center gap-3">
             <SidebarTrigger className="size-8" />
-            <div>
-              <h1 className="text-base font-bold tracking-tight">
-                {nav.find((n) => n.key === activeKey)?.label ?? "Dashboard"}
-              </h1>
+            <div className="flex items-center gap-2">
+              {(() => {
+                const currentNav = nav.find((n) => n.key === activeKey);
+                const ActiveIcon = currentNav?.icon;
+                return (
+                  <>
+                    {ActiveIcon && <ActiveIcon className="size-4 text-muted-foreground shrink-0" />}
+                    <h1 className="text-base font-bold tracking-tight">
+                      {currentNav?.label ?? "Dashboard"}
+                    </h1>
+                  </>
+                );
+              })()}
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Badge
+              variant="secondary"
+              className="hidden sm:inline-flex text-xs font-medium px-2.5 py-0.5 rounded-lg border bg-secondary/50 text-muted-foreground"
+            >
+              {roleLabel}
+            </Badge>
             {/* Notification bell */}
             <Button
               variant="ghost"
               size="icon"
               className="relative size-9 rounded-xl"
               onClick={() => setNotifOpen(true)}
+              title="Notifikasi"
             >
               <Bell className="size-4" />
               {unreadCount > 0 && (
@@ -443,6 +349,7 @@ function AppShellInner({
               size="icon"
               className="size-9 rounded-xl hidden md:flex"
               onClick={onLogout}
+              title="Keluar"
             >
               <LogOut className="size-4" />
             </Button>
@@ -461,7 +368,6 @@ function AppShellInner({
         onRead={markRead}
         onReadAll={markAllRead}
       />
-      <LogPanel open={logOpen} onOpenChange={setLogOpen} logs={logs} />
     </div>
   );
 }

@@ -13,6 +13,17 @@ const h = vi.hoisted(() => {
   const supabase = {
     from(table: string) {
       return {
+        select(_fields: string) {
+          return {
+            eq(_col: string, _val: unknown) {
+              return {
+                maybeSingle() {
+                  return Promise.resolve({ data: null, error: null });
+                },
+              };
+            },
+          };
+        },
         update(payload: unknown) {
           calls.push({ table, op: "update", payload });
           return {

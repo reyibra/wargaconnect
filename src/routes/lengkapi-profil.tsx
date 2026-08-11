@@ -17,6 +17,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, homeForRole } from "@/hooks/use-auth";
 import { Loader2, UserCog } from "lucide-react";
+import { DatePickerDDMMYYYY } from "@/components/date-picker-ddmmyyyy";
 
 const schema = z.object({
   nik: z.string().regex(/^\d{16}$/, "NIK harus 16 digit angka"),
@@ -28,7 +29,7 @@ const schema = z.object({
   emergency_contact: z
     .string()
     .trim()
-    .regex(/^(\+62|62|0)8[1-9][0-9]{6,11}$/, "Nomor kontak darurat tidak valid"),
+    .regex(/^\d{1,13}$/, "Kontak darurat hanya boleh angka (maksimal 13 angka)"),
 });
 
 export const Route = createFileRoute("/lengkapi-profil")({
@@ -125,11 +126,12 @@ function CompletePage() {
             />
           </Field>
           <Field label="Tanggal Lahir">
-            <Input
-              type="date"
-              value={form.tanggal_lahir}
-              onChange={(e) => setForm({ ...form, tanggal_lahir: e.target.value })}
-            />
+            <div className="mt-1">
+              <DatePickerDDMMYYYY
+                value={form.tanggal_lahir}
+                onChange={(v) => setForm({ ...form, tanggal_lahir: v })}
+              />
+            </div>
           </Field>
           <Field label="Jenis Kelamin">
             <Select
@@ -173,8 +175,14 @@ function CompletePage() {
           <Field label="Kontak Darurat">
             <Input
               value={form.emergency_contact}
-              onChange={(e) => setForm({ ...form, emergency_contact: e.target.value })}
-              placeholder="08xx"
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  emergency_contact: e.target.value.replace(/\D/g, "").slice(0, 13),
+                })
+              }
+              maxLength={13}
+              placeholder="081234567890"
             />
           </Field>
           <Field label="Alamat Lengkap" className="md:col-span-2">

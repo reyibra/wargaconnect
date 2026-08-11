@@ -33,10 +33,11 @@ export const adminListUsers = createServerFn({ method: "GET" })
     if (!callerRoles.some((r) => r === "superadmin" || r === "admin")) {
       throw new Error("Forbidden");
     }
-    const [{ data: profiles }, { data: roles }, authRes] = await Promise.all([
+    const [{ data: profiles }, { data: roles }, authRes, { data: dwList }] = await Promise.all([
       supabaseAdmin.from("profiles").select("*"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
       supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
+      (supabaseAdmin as any).from("data_warga").select("nik,user_id,no_kk"),
     ]);
     const emailMap = new Map<string, string>(
       (authRes.data?.users ?? []).map((u) => [u.id, u.email ?? ""]),
@@ -47,12 +48,30 @@ export const adminListUsers = createServerFn({ method: "GET" })
       arr.push(r.role);
       roleMap.set(r.user_id, arr);
     });
-    return (profiles ?? []).map((p: ProfileRow) => ({
-      ...p,
-      email: emailMap.get(p.id) ?? "",
-      roles: roleMap.get(p.id) ?? ["warga"],
-      primary_role: primaryOf(roleMap.get(p.id) ?? ["warga"]),
-    }));
+
+    const kkByNik = new Map<string, string>();
+    const kkByUserId = new Map<string, string>();
+    (
+      (dwList ?? []) as { nik: string | null; user_id: string | null; no_kk: string | null }[]
+    ).forEach((dw) => {
+      if (dw.no_kk) {
+        if (dw.nik?.trim()) kkByNik.set(dw.nik.trim(), dw.no_kk);
+        if (dw.user_id) kkByUserId.set(dw.user_id, dw.no_kk);
+      }
+    });
+
+    return (profiles ?? []).map((p: ProfileRow) => {
+      const cleanNik = p.nik?.trim();
+      const no_kk = (cleanNik ? kkByNik.get(cleanNik) : null) || kkByUserId.get(p.id) || null;
+      return {
+        ...p,
+        status: "ACTIVE",
+        no_kk,
+        email: emailMap.get(p.id) ?? "",
+        roles: roleMap.get(p.id) ?? ["warga"],
+        primary_role: primaryOf(roleMap.get(p.id) ?? ["warga"]),
+      };
+    });
   });
 
 /** Create staff (admin/bendahara) — superadmin only. */
@@ -135,13 +154,35 @@ export const adminDeleteUser = createServerFn({ method: "POST" })
     const isAdmin = callerRoles.includes("admin");
     if (!isSuper && !isAdmin) throw new Error("Forbidden");
     if (!isSuper) {
-      // Admin can only delete warga
-      const onlyWarga = targetRoles.length > 0 && targetRoles.every((r) => r === "warga");
-      if (!onlyWarga) throw new Error("Admin hanya bisa menghapus warga biasa");
+      // Admin can only delete regular residents (not staff or superadmin)
+      const isStaffOrSuper = targetRoles.some(
+        (r) => r === "admin" || r === "bendahara" || r === "superadmin",
+      );
+      if (isStaffOrSuper) throw new Error("Admin hanya bisa menghapus warga biasa");
     } else {
       if (targetRoles.includes("superadmin"))
         throw new Error("Tidak bisa menghapus superadmin lain");
     }
+    // 1. Ambil profile untuk mengecek NIK pengguna yang akan dihapus
+    const { data: prof } = await supabaseAdmin
+      .from("profiles")
+      .select("nik")
+      .eq("id", data.userId)
+      .maybeSingle();
+
+    const cleanNik = prof?.nik?.trim();
+
+    // 2. Hapus data_warga yang terkait (berdasarkan user_id maupun NIK)
+    await (supabaseAdmin as any).from("data_warga").delete().eq("user_id", data.userId);
+    if (cleanNik) {
+      await (supabaseAdmin as any).from("data_warga").delete().eq("nik", cleanNik);
+    }
+
+    // 3. Hapus profil & user_roles
+    await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
+    await supabaseAdmin.from("profiles").delete().eq("id", data.userId);
+
+    // 4. Hapus user dari auth.users
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
     if (error) throw new Error(error.message);
     return { ok: true };
@@ -161,4 +202,100 @@ export const adminResetPassword = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+/** Get staff names (admin and bendahara) — open to any authenticated user. */
+export const getRtStaffNames = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const [{ data: profiles }, { data: roles }] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id,nama"),
+      supabaseAdmin.from("user_roles").select("user_id,role").in("role", ["admin", "bendahara"]),
+    ]);
+
+    const adminRole = (roles ?? []).find((r) => r.role === "admin");
+    const bendaharaRole = (roles ?? []).find((r) => r.role === "bendahara");
+
+    let adminName = "";
+    let bendaharaName = "";
+
+    if (adminRole) {
+      const p = (profiles ?? []).find((x) => x.id === adminRole.user_id);
+      if (p) adminName = p.nama;
+    }
+    if (bendaharaRole) {
+      const p = (profiles ?? []).find((x) => x.id === bendaharaRole.user_id);
+      if (p) bendaharaName = p.nama;
+    }
+
+    return { adminName, bendaharaName };
+  });
+
+/** Get active RT warga list (only citizens whose NIK is registered in Ketua RT's data_warga, excluding superadmin) */
+export const getRtWargaList = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const [{ data: dwList }, { data: profiles }, { data: roles }] = await Promise.all([
+      (supabaseAdmin as any).from("data_warga").select("id,nik,user_id,nama,blok_rumah"),
+      supabaseAdmin.from("profiles").select("id,nama,blok_rumah,status,nik").eq("status", "active"),
+      supabaseAdmin.from("user_roles").select("user_id,role"),
+    ]);
+
+    const superadminIds = new Set(
+      (roles ?? []).filter((r) => r.role === "superadmin").map((r) => r.user_id),
+    );
+
+    const dwItems = (dwList ?? []) as {
+      id: string;
+      nik: string;
+      user_id: string | null;
+      nama: string;
+      blok_rumah: string | null;
+    }[];
+
+    const profileMapByUserId = new Map<
+      string,
+      { id: string; nama: string; blok_rumah: string | null }
+    >();
+    const profileMapByNik = new Map<
+      string,
+      { id: string; nama: string; blok_rumah: string | null }
+    >();
+
+    (profiles ?? []).forEach((p) => {
+      if (superadminIds.has(p.id)) return;
+      profileMapByUserId.set(p.id, { id: p.id, nama: p.nama, blok_rumah: p.blok_rumah });
+      if (p.nik) {
+        profileMapByNik.set(p.nik.trim(), { id: p.id, nama: p.nama, blok_rumah: p.blok_rumah });
+      }
+    });
+
+    const result: { id: string; nama: string; blok_rumah: string | null }[] = [];
+    const addedIds = new Set<string>();
+
+    for (const dw of dwItems) {
+      const cleanNik = dw.nik?.trim();
+      const matchedProfile =
+        (dw.user_id ? profileMapByUserId.get(dw.user_id) : null) ||
+        (cleanNik ? profileMapByNik.get(cleanNik) : null);
+
+      if (matchedProfile) {
+        if (!addedIds.has(matchedProfile.id)) {
+          addedIds.add(matchedProfile.id);
+          result.push(matchedProfile);
+        }
+      } else {
+        const targetId = dw.user_id || dw.id;
+        if (!addedIds.has(targetId)) {
+          addedIds.add(targetId);
+          result.push({
+            id: targetId,
+            nama: dw.nama,
+            blok_rumah: dw.blok_rumah,
+          });
+        }
+      }
+    }
+
+    return result;
   });

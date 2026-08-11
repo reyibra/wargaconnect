@@ -13,16 +13,40 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { RequireRole } from "@/components/require-role";
+import { DatePickerDDMMYYYY } from "@/components/date-picker-ddmmyyyy";
 import { AppShell, type NavItem } from "@/components/app-shell";
-import { rupiah, tanggalSingkat, waktuRelatif } from "@/lib/format";
-import { billStatus as computeBillStatus, myBills as filterMyBills } from "@/lib/bills";
+import {
+  rupiah,
+  tanggalSingkat,
+  waktuRelatif,
+  formatDDMMYYYY,
+  formatRibuan,
+  parseRibuan,
+} from "@/lib/format";
+import {
+  billStatus as computeBillStatus,
+  myBills as filterMyBills,
+  isBillOverdue,
+} from "@/lib/bills";
 import { useComplaintThread } from "@/hooks/use-complaint-thread";
+import { getRtWargaList } from "@/lib/admin-users.functions";
+import { updateWargaProfile } from "@/lib/warga-kk.functions";
+import { printSuratPengantar } from "@/lib/printSurat";
+import { toast } from "sonner";
 import {
   Home,
+  LayoutDashboard,
   Receipt,
   Megaphone,
   Bell,
@@ -37,10 +61,20 @@ import {
   Sparkles,
   Plus,
   MessageSquare,
+  MessageSquareWarning,
   Send,
   AlertTriangle,
+  FileText,
+  ClipboardList,
+  Eye,
+  Printer,
+  Download,
+  Heart,
+  ShieldCheck,
+  Image as ImageIcon,
+  CreditCard,
+  KeyRound,
 } from "lucide-react";
-import { toast } from "sonner";
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from "recharts";
 import { EmptyState } from "@/components/empty-state";
 import { PageSkeleton } from "@/components/loading-skeletons";
@@ -48,7 +82,7 @@ import { PageSkeleton } from "@/components/loading-skeletons";
 export const Route = createFileRoute("/warga")({
   head: () => ({
     meta: [
-      { title: "Aplikasi Warga — WargaConnect" },
+      { title: "Warga RT 008/001 — WargaConnect" },
       { name: "description", content: "Tagihan, pengumuman, kas, dan keluhan untuk warga RT." },
     ],
   }),
@@ -73,15 +107,7 @@ export const Route = createFileRoute("/warga")({
   ),
 });
 
-const tabs = [
-  { key: "home", icon: Home, label: "Beranda" },
-  { key: "tagihan", icon: Receipt, label: "Tagihan" },
-  { key: "info", icon: Megaphone, label: "Info" },
-  { key: "notif", icon: Bell, label: "Notif" },
-  { key: "akun", icon: User, label: "Akun" },
-] as const;
-
-type TabKey = (typeof tabs)[number]["key"];
+type TabKey = "home" | "pengumuman" | "layanan" | "iuran" | "pengaduan" | "profil";
 
 type Bill = {
   id: string;
@@ -90,6 +116,7 @@ type Bill = {
   nominal: number;
   periode: string | null;
   due_date: string;
+  created_at?: string;
   target_user_id: string | null;
   status: string;
 };
@@ -108,17 +135,16 @@ type Announcement = {
   isi: string;
   kategori: string;
   pinned: boolean;
+  attachment_url?: string | null;
+  tanggal_kegiatan?: string | null;
   created_at: string;
 };
-type Notification = {
-  id: string;
-  judul: string;
-  isi: string | null;
-  tipe: string;
-  link: string | null;
-  read: boolean;
-  created_at: string;
-};
+
+export function isAnnouncementActive(a: { tanggal_kegiatan?: string | null }) {
+  if (!a.tanggal_kegiatan) return true;
+  const today = new Date().toISOString().split("T")[0];
+  return a.tanggal_kegiatan >= today;
+}
 type Tx = { tipe: "masuk" | "keluar"; nominal: number; tanggal: string };
 type Complaint = {
   id: string;
@@ -130,68 +156,87 @@ type Complaint = {
 };
 
 function StatusBadge({ s }: { s: string }) {
-  if (s === "lunas")
+  if (s === "lunas" || s === "approved")
     return (
-      <Badge className="bg-success/15 text-success hover:bg-success/15 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <CheckCircle2 className="size-3 mr-1" />
-        Lunas
+      <Badge
+        variant="outline"
+        className="rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 bg-emerald-500/10 text-emerald-600 border-emerald-200"
+      >
+        Disetujui
       </Badge>
     );
-  if (s === "pending")
+  if (s === "pending" || s === "pending_approval")
     return (
-      <Badge className="bg-warning/15 text-warning-foreground hover:bg-warning/15 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <Clock className="size-3 mr-1" />
-        Menunggu
+      <Badge
+        variant="outline"
+        className="rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 bg-amber-500/10 text-amber-600 border-amber-200"
+      >
+        Pengajuan
       </Badge>
     );
-  if (s === "ditolak")
+  if (s === "ditolak" || s === "archived" || s === "rejected")
     return (
-      <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/10 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <AlertCircle className="size-3 mr-1" />
+      <Badge
+        variant="outline"
+        className="rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 bg-rose-500/10 text-rose-600 border-rose-200"
+      >
         Ditolak
       </Badge>
     );
-  if (s === "processing")
-    return (
-      <Badge className="bg-info/15 text-info hover:bg-info/15 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <Clock className="size-3 mr-1" />
-        PROSES
-      </Badge>
-    );
-  if (s === "completed")
-    return (
-      <Badge className="bg-success/15 text-success hover:bg-success/15 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <CheckCircle2 className="size-3 mr-1" />
-        SELESAI
-      </Badge>
-    );
-  if (s === "rejected")
-    return (
-      <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/10 rounded-md font-bold text-[10px] uppercase tracking-wider">
-        <AlertCircle className="size-3 mr-1" />
-        TOLAK
-      </Badge>
-    );
   return (
-    <Badge className="bg-secondary text-foreground/70 hover:bg-secondary rounded-md font-bold text-[10px] uppercase tracking-wider">
+    <Badge
+      variant="outline"
+      className="rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 bg-rose-500/10 text-rose-600 border-rose-200"
+    >
       Belum Bayar
     </Badge>
   );
 }
 
 function KategoriBadge({ k }: { k: string }) {
-  const map: Record<string, string> = {
-    umum: "bg-secondary text-foreground/70",
-    kegiatan: "bg-info/15 text-info",
-    darurat: "bg-destructive/10 text-destructive",
-    maintenance: "bg-warning/15 text-warning-foreground",
-    keuangan: "bg-success/15 text-success",
+  const key = (k || "").toLowerCase();
+  const map: Record<string, { label: string; style: string }> = {
+    umum: {
+      label: "Umum",
+      style: "bg-blue-500/10 text-blue-600 border-blue-200 dark:text-blue-400",
+    },
+    kegiatan: {
+      label: "Kegiatan",
+      style: "bg-emerald-500/10 text-emerald-600 border-emerald-200 dark:text-emerald-400",
+    },
+    darurat: {
+      label: "Darurat",
+      style: "bg-rose-500/10 text-rose-600 border-rose-200 dark:text-rose-400",
+    },
+    maintenance: {
+      label: "Maintenance",
+      style: "bg-amber-500/10 text-amber-600 border-amber-200 dark:text-amber-400",
+    },
+    keuangan: {
+      label: "Keuangan",
+      style: "bg-purple-500/10 text-purple-600 border-purple-200 dark:text-purple-400",
+    },
+    "lain-lain": {
+      label: "Lain-lain",
+      style: "bg-slate-500/10 text-slate-600 border-slate-200 dark:text-slate-400",
+    },
+    "lain lain": {
+      label: "Lain-lain",
+      style: "bg-slate-500/10 text-slate-600 border-slate-200 dark:text-slate-400",
+    },
   };
+
+  const badgeInfo = map[key] || {
+    label: k,
+    style: "bg-secondary text-secondary-foreground",
+  };
+
   return (
     <Badge
-      className={`${map[k] ?? map.umum} rounded-md text-[10px] uppercase tracking-wider hover:${map[k]}`}
+      variant="outline"
+      className={`rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 ${badgeInfo.style}`}
     >
-      {k}
+      {badgeInfo.label}
     </Badge>
   );
 }
@@ -202,7 +247,6 @@ function WargaApp() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [txs, setTxs] = useState<Tx[]>([]);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -210,18 +254,13 @@ function WargaApp() {
   const userId = user?.id;
   const reload = useCallback(async () => {
     if (!userId) return;
-    const [b, p, a, n, t, c] = await Promise.all([
+    let [b, p, a, t, c, wargaRes] = await Promise.all([
       supabase.from("bills").select("*").order("due_date", { ascending: true }),
       supabase.from("payments").select("*").eq("user_id", userId),
       supabase
         .from("announcements")
         .select("*")
         .order("pinned", { ascending: false })
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("notifications")
-        .select("*")
-        .eq("user_id", userId)
         .order("created_at", { ascending: false }),
       supabase
         .from("finance_transactions")
@@ -232,11 +271,26 @@ function WargaApp() {
         .select("id,judul,kategori,deskripsi,status,created_at")
         .eq("user_id", userId)
         .order("created_at", { ascending: false }),
+      getRtWargaList(),
     ]);
-    setBills((b.data ?? []) as unknown as Bill[]);
+
+    const activeWargaList = wargaRes ?? [];
+    const totalWarga = activeWargaList.length > 0 ? activeWargaList.length : 1;
+    const mappedBills = ((b.data ?? []) as unknown as Bill[]).map((bill) => ({
+      ...bill,
+      nominal: bill.target_user_id
+        ? Number(bill.nominal)
+        : Math.round(Number(bill.nominal) / totalWarga),
+    }));
+    setBills(mappedBills);
     setPayments((p.data ?? []) as Payment[]);
-    setAnnouncements((a.data ?? []) as Announcement[]);
-    setNotifications((n.data ?? []) as Notification[]);
+    const rawAnnouncements = (a.data ?? []) as Announcement[];
+    const formattedAnnouncements = rawAnnouncements.map((item) => ({
+      ...item,
+      tanggal_kegiatan:
+        item.tanggal_kegiatan || (item.created_at ? item.created_at.split("T")[0] : null),
+    }));
+    setAnnouncements(formattedAnnouncements);
     setTxs((t.data ?? []) as Tx[]);
     setComplaints((c.data ?? []) as Complaint[]);
     setLoading(false);
@@ -250,11 +304,6 @@ function WargaApp() {
     if (!userId) return;
     const ch = supabase
       .channel(`warga-rt-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        () => void reload(),
-      )
       .on("postgres_changes", { event: "*", schema: "public", table: "bills" }, () => void reload())
       .on(
         "postgres_changes",
@@ -291,26 +340,21 @@ function WargaApp() {
     .filter((b) => billStatus(b.id) !== "lunas")
     .reduce((s, b) => s + Number(b.nominal), 0);
   const totalLunas = myBills.filter((b) => billStatus(b.id) === "lunas").length;
-  const unread = notifications.filter((n) => !n.read).length;
-
-  const markRead = async (id: string) => {
-    await supabase.from("notifications").update({ read: true }).eq("id", id);
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  };
 
   const nav: NavItem[] = [
-    { key: "home", label: "Beranda", icon: Home },
-    { key: "tagihan", label: "Tagihan", icon: Receipt },
-    { key: "info", label: "Pengumuman", icon: Megaphone },
-    { key: "notif", label: "Notifikasi", icon: Bell, badge: unread },
-    { key: "akun", label: "Akun & Keluhan", icon: User },
+    { key: "home", label: "Beranda", icon: LayoutDashboard },
+    { key: "pengumuman", label: "Pengumuman", icon: Megaphone },
+    { key: "layanan", label: "Layanan", icon: ClipboardList },
+    { key: "iuran", label: "Iuran Warga", icon: Receipt },
+    { key: "pengaduan", label: "Pengaduan", icon: MessageSquareWarning },
+    { key: "profil", label: "Profil", icon: User },
   ];
 
   if (loading) {
     return (
       <AppShell
         role="warga"
-        roleLabel="Warga"
+        roleLabel="Warga RT 008/001"
         accentColor="bg-primary"
         nav={nav}
         activeKey={tab}
@@ -324,7 +368,7 @@ function WargaApp() {
   return (
     <AppShell
       role="warga"
-      roleLabel="Warga"
+      roleLabel="Warga RT 008/001"
       accentColor="bg-primary"
       nav={nav}
       activeKey={tab}
@@ -336,10 +380,12 @@ function WargaApp() {
           totalLunas={totalLunas}
           txs={txs}
           announcements={announcements}
-          onPay={() => setTab("tagihan")}
+          onPay={() => setTab("iuran")}
         />
       )}
-      {tab === "tagihan" && (
+      {tab === "pengumuman" && <InfoTab list={announcements} />}
+      {tab === "layanan" && <LayananTab userId={userId!} profile={profile} />}
+      {tab === "iuran" && (
         <TagihanTab
           bills={myBills}
           payments={payments}
@@ -348,15 +394,9 @@ function WargaApp() {
           onChanged={reload}
         />
       )}
-      {tab === "info" && <InfoTab list={announcements} />}
-      {tab === "notif" && <NotifTab list={notifications} onRead={markRead} />}
-      {tab === "akun" && (
-        <AkunTab
-          nama={profile?.nama ?? ""}
-          blok={profile?.blok_rumah ?? ""}
-          email={user?.email ?? ""}
-          complaints={complaints}
-        />
+      {tab === "pengaduan" && <PengaduanTab complaints={complaints} />}
+      {tab === "profil" && (
+        <ProfilTab profile={profile} email={user?.email ?? ""} onReload={reload} />
       )}
     </AppShell>
   );
@@ -375,7 +415,12 @@ function HomeTab({
   announcements: Announcement[];
   onPay: () => void;
 }) {
+  const activeAnnouncements = useMemo(
+    () => announcements.filter(isAnnouncementActive),
+    [announcements],
+  );
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
 
   // Build month options from transactions
   const monthOptions = useMemo(() => {
@@ -449,23 +494,22 @@ function HomeTab({
       <div className="grid grid-cols-2 gap-3">
         <Card className="p-4 rounded-2xl">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Wallet className="size-3.5" /> Saldo Kas RT
+            <Wallet className="size-3.5" /> Total Saldo Kas RT 008/001
           </div>
           <p className="text-lg font-bold mt-1">{rupiah(kasTotal)}</p>
         </Card>
         <Card className="p-4 rounded-2xl">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Sparkles className="size-3.5" /> Pengumuman
+            <Sparkles className="size-3.5" /> Pengumuman RT 008/001
           </div>
-          <p className="text-lg font-bold mt-1">{announcements.length} aktif</p>
+          <p className="text-lg font-bold mt-1">{activeAnnouncements.length} aktif</p>
         </Card>
       </div>
 
       <Card className="p-5 rounded-3xl">
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <div>
-            <h3 className="font-bold tracking-tight">Pemasukan Kas Bulanan</h3>
-            <p className="text-[11px] text-muted-foreground">Iuran warga yang masuk</p>
+            <h3 className="font-bold tracking-tight">Kas Bulanan RT 008/001</h3>
           </div>
           <select
             value={selectedMonth}
@@ -523,35 +567,633 @@ function HomeTab({
 
       <div>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-bold tracking-tight">Pengumuman Terbaru</h3>
+          <h3 className="font-bold tracking-tight">Pengumuman Terbaru RT 008/001 (3 Terbaru)</h3>
         </div>
-        <div className="space-y-2.5">
-          {announcements.slice(0, 3).map((a) => (
-            <Card key={a.id} className="p-4 rounded-2xl flex items-start gap-3">
-              <div className="size-10 rounded-xl bg-accent text-primary flex items-center justify-center shrink-0">
-                <Megaphone className="size-4" />
+        <Card className="rounded-2xl overflow-hidden border">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[800px] table-fixed text-sm">
+              <thead className="text-xs text-muted-foreground uppercase tracking-wider border-b bg-secondary/30">
+                <tr>
+                  <th className="py-3 px-3 w-[6%] text-center font-semibold">No</th>
+                  <th className="py-3 px-3 w-[16%] text-left font-semibold whitespace-nowrap">
+                    Tanggal Pengumuman
+                  </th>
+                  <th className="py-3 px-3 w-[14%] text-left font-semibold whitespace-nowrap">
+                    Kategori
+                  </th>
+                  <th className="py-3 px-3 w-[25%] text-left font-semibold">Judul</th>
+                  <th className="py-3 px-3 w-[25%] text-left font-semibold">Deskripsi</th>
+                  <th className="py-3 px-3 w-[14%] text-center font-semibold whitespace-nowrap">
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {activeAnnouncements.slice(0, 3).map((a, i) => (
+                  <tr key={a.id} className="hover:bg-secondary/20 transition">
+                    <td className="py-3 px-3 text-center text-muted-foreground font-medium text-xs align-middle">
+                      {i + 1}
+                    </td>
+                    <td className="py-3 px-3 text-left text-muted-foreground whitespace-nowrap text-xs align-middle">
+                      {formatDDMMYYYY(a.tanggal_kegiatan)}
+                    </td>
+                    <td className="py-3 px-3 text-left whitespace-nowrap align-middle">
+                      <KategoriBadge k={a.kategori} />
+                    </td>
+                    <td className="py-3 px-3 text-left align-middle">
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold text-foreground leading-tight line-clamp-2 break-words [overflow-wrap:anywhere]">
+                          {a.judul}
+                        </p>
+                        {a.pinned && (
+                          <Badge variant="secondary" className="rounded-md text-[10px] shrink-0">
+                            Disematkan
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-left text-muted-foreground text-xs align-middle">
+                      <p className="line-clamp-2 leading-relaxed break-words [overflow-wrap:anywhere]">
+                        {a.isi}
+                      </p>
+                    </td>
+                    <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="rounded-lg h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                        title="Lihat Detail"
+                        onClick={() => setSelectedAnnouncement(a)}
+                      >
+                        <Eye className="size-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+                {activeAnnouncements.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-12">
+                      <EmptyState
+                        icon={Megaphone}
+                        title="Belum ada pengumuman"
+                        description="Pengumuman dari pengurus akan muncul di sini."
+                      />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+      <AnnouncementDialog
+        selected={selectedAnnouncement}
+        onClose={() => setSelectedAnnouncement(null)}
+      />
+    </div>
+  );
+}
+
+/* ── Layanan Tab (NEW) ── */
+type LayananRequest = {
+  id: string;
+  jenis_layanan: string;
+  keterangan: string | null;
+  tanggal: string;
+  status: string;
+  created_at: string;
+};
+
+const LAYANAN_CATEGORIES = [
+  {
+    id: "kependudukan",
+    title: "Administrasi Kependudukan",
+    icon: User,
+    desc: "Pengantar pembuatan KTP-el, Kartu Keluarga (KK), Kartu Identitas Anak (KIA), serta pendaftaran warga baru atau pindahan.",
+    subtypes: [
+      "Pengantar KTP-el",
+      "Pengantar Kartu Keluarga (KK)",
+      "Pengantar Kartu Identitas Anak (KIA)",
+      "Pendaftaran Warga Baru / Pindahan",
+    ],
+  },
+  {
+    id: "sipil",
+    title: "Pencatatan Sipil",
+    icon: FileText,
+    desc: "Pengantar untuk penerbitan Akta Kelahiran, Akta Kematian, Akta Pernikahan, dan Akta Perceraian.",
+    subtypes: [
+      "Pengantar Akta Kelahiran",
+      "Pengantar Akta Kematian",
+      "Pengantar Akta Pernikahan",
+      "Pengantar Akta Perceraian",
+    ],
+  },
+  {
+    id: "domisili",
+    title: "Keterangan Domisili",
+    icon: Home,
+    desc: "Surat keterangan tempat tinggal untuk urusan perbankan, lamaran kerja, atau pembukaan usaha lokal.",
+    subtypes: [
+      "Surat Keterangan Tempat Tinggal (Perbankan)",
+      "Surat Keterangan Tempat Tinggal (Lamaran Kerja)",
+      "Surat Keterangan Tempat Tinggal (Pembukaan Usaha)",
+    ],
+  },
+  {
+    id: "sktm",
+    title: "Surat Keterangan Tidak Mampu (SKTM)",
+    icon: Heart,
+    desc: "Dokumen awal untuk mengajukan bantuan sosial, beasiswa pendidikan, atau jaminan kesehatan gratis.",
+    subtypes: [
+      "SKTM (Bantuan Sosial)",
+      "SKTM (Beasiswa Pendidikan)",
+      "SKTM (Jaminan Kesehatan / BPJS)",
+    ],
+  },
+];
+
+const statusStyle = (s: string) => {
+  if (s === "disetujui") return "bg-emerald-500/10 text-emerald-600 border-emerald-200";
+  if (s === "ditolak") return "bg-rose-500/10 text-rose-600 border-rose-200";
+  return "bg-amber-500/10 text-amber-600 border-amber-200";
+};
+
+function SuratPengantarModal({
+  item,
+  profile,
+  onClose,
+}: {
+  item: LayananRequest | null;
+  profile?: any;
+  onClose: () => void;
+}) {
+  const [noKK, setNoKK] = useState<string>(profile?.no_kk || "—");
+
+  useEffect(() => {
+    if (profile?.nik) {
+      supabase
+        .from("data_warga" as any)
+        .select("no_kk")
+        .eq("nik", profile.nik)
+        .maybeSingle()
+        .then(({ data }) => {
+          if ((data as any)?.no_kk) setNoKK((data as any).no_kk);
+        });
+    }
+  }, [profile]);
+
+  if (!item) return null;
+  const isApproved = item.status === "disetujui";
+  const tanggalFormat = item.created_at ? formatDDMMYYYY(item.created_at.split("T")[0]) : "-";
+
+  const handlePrint = () => {
+    if (!item) return;
+    printSuratPengantar({
+      id: item.id,
+      nama: profile?.nama,
+      nik: profile?.nik,
+      no_kk: noKK || profile?.no_kk,
+      no_hp: profile?.no_hp,
+      blok_rumah: profile?.blok_rumah,
+      tanggal_lahir: profile?.tanggal_lahir,
+      jenis_kelamin: profile?.jenis_kelamin,
+      pekerjaan: profile?.pekerjaan,
+      emergency_contact: profile?.emergency_contact,
+      jenis_layanan: item.jenis_layanan,
+      keterangan: item.keterangan,
+      created_at: item.created_at,
+      status: item.status,
+    });
+  };
+
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="rounded-2xl max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="flex flex-row items-center justify-between pb-2 border-b">
+          <DialogTitle className="text-base font-bold flex items-center gap-2">
+            <ClipboardList className="size-5 text-foreground" />
+            Detail & Surat Pengantar Layanan
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6 pt-2">
+          {/* Status Banner */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground font-medium">Status Pengajuan:</span>
+              <Badge
+                variant="outline"
+                className={`rounded-md text-[10px] uppercase font-bold border px-2.5 py-0.5 ${statusStyle(item.status)}`}
+              >
+                {item.status}
+              </Badge>
+            </div>
+            <span className="text-xs text-muted-foreground">Diajukan: {tanggalFormat}</span>
+          </div>
+
+          {/* Official Document Card */}
+          <div className="p-6 rounded-2xl border bg-card space-y-6 shadow-sm relative overflow-hidden">
+            {/* Header / Kop Surat */}
+            <div className="text-center border-b-2 border-foreground pb-4 space-y-1">
+              <h3 className="font-extrabold text-lg uppercase tracking-wider text-foreground">
+                PENGURUS RT 008 / RW 001
+              </h3>
+              <p className="text-xs font-semibold uppercase text-muted-foreground tracking-wide">
+                KELURAHAN CILANDAK • KECAMATAN PASAR MINGGU • KOTA JAKARTA SELATAN
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Alamat: Jl. Lapangan Tembak Marinir RT 008/001 | Email: ketuart@wargaconnect.id
+              </p>
+            </div>
+
+            {/* Title & Number */}
+            <div className="text-center space-y-0.5">
+              <h4 className="font-bold text-base underline uppercase tracking-tight text-foreground">
+                SURAT PENGANTAR RT
+              </h4>
+              <p className="text-xs text-muted-foreground font-mono">ID Dokumen: {item.id}</p>
+            </div>
+
+            {/* Body */}
+            <div className="text-sm space-y-4 leading-relaxed text-foreground/90">
+              <p>
+                Yang bertanda tangan di bawah ini Pengurus RT 008 / RW 001, Kelurahan Cilandak,
+                Kecamatan Pasar Minggu, menerangkan bahwa:
+              </p>
+
+              <div className="grid grid-cols-[auto_1fr] gap-y-2 gap-x-3 text-xs bg-secondary/20 p-4 rounded-xl border font-mono">
+                <span className="text-muted-foreground font-sans">Nama Pemohon (Sesuai KTP)</span>
+                <span className="font-semibold text-foreground">: {profile?.nama || "—"}</span>
+
+                <span className="text-muted-foreground font-sans">
+                  Nomor Induk Kependudukan (NIK)
+                </span>
+                <span className="font-semibold text-foreground">: {profile?.nik || "—"}</span>
+
+                <span className="text-muted-foreground font-sans">Nomor Kartu Keluarga (KK)</span>
+                <span className="font-semibold text-foreground">: {noKK || "—"}</span>
+
+                <span className="text-muted-foreground font-sans">Nomor Telepon / WhatsApp</span>
+                <span className="font-semibold text-foreground">: {profile?.no_hp || "—"}</span>
+
+                <span className="text-muted-foreground font-sans">Nomor Rumah</span>
+                <span className="font-semibold text-foreground">
+                  : {profile?.blok_rumah ? `Blok ${profile.blok_rumah}, RT 008/001` : "—"}
+                </span>
+
+                <span className="text-muted-foreground font-sans">Tanggal Lahir</span>
+                <span className="font-semibold text-foreground">
+                  : {profile?.tanggal_lahir ? formatDDMMYYYY(profile.tanggal_lahir) : "—"}
+                </span>
+
+                <span className="text-muted-foreground font-sans">Jenis Kelamin</span>
+                <span className="font-semibold text-foreground">
+                  : {profile?.jenis_kelamin || "—"}
+                </span>
+
+                <span className="text-muted-foreground font-sans">Pekerjaan</span>
+                <span className="font-semibold text-foreground">: {profile?.pekerjaan || "—"}</span>
+
+                <span className="text-muted-foreground font-sans">Kontak Darurat</span>
+                <span className="font-semibold text-foreground">
+                  : {profile?.emergency_contact || "—"}
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <KategoriBadge k={a.kategori} />
-                  <span className="text-[10px] text-muted-foreground">
-                    {waktuRelatif(a.created_at)}
-                  </span>
+
+              <p>
+                Bahwa nama yang bersangkutan di atas adalah benar warga RT 008/001 dan memohon
+                diberikan Surat Pengantar untuk keperluan:
+              </p>
+
+              <div className="p-3.5 rounded-xl bg-secondary/30 border border-border space-y-1">
+                <p className="font-bold text-foreground text-xs uppercase tracking-wide">
+                  {item.jenis_layanan}
+                </p>
+                <p className="text-xs text-foreground/90 break-words [overflow-wrap:anywhere]">
+                  {item.keterangan || "Layanan administrasi lingkungan RT 008/001"}
+                </p>
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Demikian Surat Pengantar ini dibuat untuk dapat dipergunakan sebagaimana mestinya.
+              </p>
+            </div>
+
+            {/* Signature & Digital Stamp */}
+            <div className="pt-4 border-t flex items-end justify-between">
+              <div className="space-y-1 text-[10px] text-muted-foreground">
+                <div className="flex items-center gap-1 text-foreground/80 font-semibold">
+                  <CheckCircle2 className="size-3.5 text-foreground" /> Terverifikasi Sistem Digital
+                  RT
                 </div>
-                <p className="text-sm font-semibold mt-1 leading-tight">{a.judul}</p>
-                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{a.isi}</p>
+                <p className="font-mono">ID Dokumen: {item.id}</p>
+              </div>
+
+              <div className="text-center space-y-2 min-w-[180px]">
+                <p className="text-xs text-muted-foreground">Jakarta, {tanggalFormat}</p>
+                <p className="text-xs font-semibold text-foreground">Ketua RT 008 / RW 001</p>
+
+                {isApproved ? (
+                  <div className="my-1 flex justify-center items-center h-14">
+                    <img
+                      src="/ttd_rt.png"
+                      alt="Tanda Tangan RT"
+                      className="h-12 object-contain mx-auto"
+                    />
+                  </div>
+                ) : (
+                  <div className="my-1 p-2 rounded-xl bg-secondary/30 border border-border text-muted-foreground text-center text-[10px] italic">
+                    (Menunggu Persetujuan RT)
+                  </div>
+                )}
+
+                <p className="text-xs font-bold underline text-foreground">Bpk. Budi Santoso</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="flex items-center justify-between gap-2 mt-4 pt-2 border-t">
+          <Button variant="outline" className="rounded-xl" onClick={onClose}>
+            Tutup
+          </Button>
+          {isApproved && (
+            <Button className="rounded-xl" onClick={handlePrint}>
+              <Printer className="size-4 mr-1.5" /> Unduh / Cetak Surat
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LayananTab({ userId, profile }: { userId: string; profile?: any }) {
+  const [items, setItems] = useState<LayananRequest[]>([]);
+  const [open, setOpen] = useState(false);
+  const [selectedCatId, setSelectedCatId] = useState(LAYANAN_CATEGORIES[0].id);
+  const [subjenis, setSubjenis] = useState(LAYANAN_CATEGORIES[0].subtypes[0]);
+  const [keterangan, setKeterangan] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selectedLayanan, setSelectedLayanan] = useState<LayananRequest | null>(null);
+  const [isCategoryLocked, setIsCategoryLocked] = useState(false);
+
+  const selectedCat = useMemo(
+    () => LAYANAN_CATEGORIES.find((c) => c.id === selectedCatId) || LAYANAN_CATEGORIES[0],
+    [selectedCatId],
+  );
+
+  const reload = useCallback(async () => {
+    const { data } = await supabase
+      .from("layanan_requests" as any)
+      .select("id,jenis_layanan,keterangan,tanggal,status,created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    setItems((data ?? []) as any as LayananRequest[]);
+  }, [userId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const openForCategory = (cat: (typeof LAYANAN_CATEGORIES)[0]) => {
+    setSelectedCatId(cat.id);
+    setSubjenis(cat.subtypes[0]);
+    setKeterangan("");
+    setIsCategoryLocked(true);
+    setOpen(true);
+  };
+
+  const openGeneral = () => {
+    setSelectedCatId(LAYANAN_CATEGORIES[0].id);
+    setSubjenis(LAYANAN_CATEGORIES[0].subtypes[0]);
+    setKeterangan("");
+    setIsCategoryLocked(false);
+    setOpen(true);
+  };
+
+  const submit = async () => {
+    if (!keterangan.trim()) {
+      toast.error("Keterangan wajib diisi");
+      return;
+    }
+    setBusy(true);
+    const fullJenis = `${selectedCat.title} - ${subjenis}`;
+    const { error } = await supabase.from("layanan_requests" as any).insert({
+      user_id: userId,
+      jenis_layanan: fullJenis,
+      keterangan,
+    });
+    setBusy(false);
+    if (error) {
+      toast.error("Gagal mengajukan", { description: error.message });
+      return;
+    }
+    toast.success("Pengajuan layanan terkirim ke Pengurus RT");
+    setKeterangan("");
+    setOpen(false);
+    void reload();
+  };
+
+  const statusStyle = (s: string) => {
+    if (s === "disetujui") return "bg-emerald-500/10 text-emerald-600 border-emerald-200";
+    if (s === "ditolak") return "bg-rose-500/10 text-rose-600 border-rose-200";
+    return "bg-amber-500/10 text-amber-600 border-amber-200";
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Layanan</h2>
+        </div>
+        <Button size="sm" className="rounded-xl" onClick={openGeneral}>
+          <Plus className="size-3.5 mr-1" /> Ajukan Layanan
+        </Button>
+      </div>
+
+      {/* 4 Category Cards matching Landing Page Foto 1 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {LAYANAN_CATEGORIES.map((cat) => {
+          const IconComp = cat.icon;
+          return (
+            <Card
+              key={cat.id}
+              className="p-6 rounded-2xl border bg-card hover:border-primary/40 transition cursor-pointer flex flex-col justify-between group shadow-sm hover:shadow-md"
+              onClick={() => openForCategory(cat)}
+            >
+              <div className="space-y-3">
+                <div className="size-11 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                  <IconComp className="size-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-foreground leading-snug">{cat.title}</h3>
+                  <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">{cat.desc}</p>
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-primary flex items-center">
+                  Ajukan{" "}
+                  <ChevronRight className="size-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
+                </span>
+                <Badge
+                  variant="secondary"
+                  className="rounded-md text-[9px] uppercase tracking-wider font-bold"
+                >
+                  {cat.subtypes.length} Opsi Layanan
+                </Badge>
               </div>
             </Card>
-          ))}
-          {announcements.length === 0 && (
-            <EmptyState
-              icon={Megaphone}
-              title="Belum ada pengumuman"
-              description="Pengumuman dari pengurus akan muncul di sini."
-            />
-          )}
-        </div>
+          );
+        })}
       </div>
+
+      {/* Riwayat Pengajuan Layanan Table */}
+      <div className="space-y-3 pt-2">
+        <h3 className="font-bold text-base tracking-tight">Riwayat Pengajuan Layanan</h3>
+        <Card className="rounded-2xl overflow-hidden border">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[800px] table-fixed text-sm">
+              <thead className="text-xs text-muted-foreground uppercase tracking-wider border-b bg-secondary/30">
+                <tr>
+                  <th className="py-3 px-4 w-[8%] text-center font-semibold">Id</th>
+                  <th className="py-3 px-4 w-[24%] text-left font-semibold">Jenis Layanan</th>
+                  <th className="py-3 px-4 w-[38%] text-left font-semibold">Keterangan</th>
+                  <th className="py-3 px-4 w-[16%] text-center font-semibold whitespace-nowrap">
+                    Tanggal
+                  </th>
+                  <th className="py-3 px-4 w-[14%] text-center font-semibold whitespace-nowrap">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {items.map((it, i) => (
+                  <tr
+                    key={it.id}
+                    className="hover:bg-secondary/20 transition cursor-pointer"
+                    onClick={() => setSelectedLayanan(it)}
+                  >
+                    <td className="py-3 px-4 text-center text-xs font-mono text-muted-foreground align-middle whitespace-nowrap">
+                      {i + 1}
+                    </td>
+                    <td className="py-3 px-4 text-left align-middle">
+                      <p className="font-semibold text-foreground leading-tight text-xs break-words [overflow-wrap:anywhere]">
+                        {it.jenis_layanan}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 text-left text-muted-foreground text-xs align-middle">
+                      <p className="line-clamp-2 leading-relaxed break-words [overflow-wrap:anywhere]">
+                        {it.keterangan || "-"}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 text-center text-xs text-muted-foreground whitespace-nowrap align-middle">
+                      {it.tanggal
+                        ? formatDDMMYYYY(it.tanggal)
+                        : it.created_at
+                          ? formatDDMMYYYY(it.created_at.split("T")[0])
+                          : "-"}
+                    </td>
+                    <td className="py-3 px-4 text-center align-middle whitespace-nowrap">
+                      <Badge
+                        variant="outline"
+                        className={`rounded-md text-[10px] uppercase font-bold border px-2 py-0.5 ${statusStyle(it.status)}`}
+                      >
+                        {it.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-12">
+                      <EmptyState
+                        icon={ClipboardList}
+                        title="Belum ada pengajuan"
+                        description="Klik salah satu layanan di atas untuk mengajukan."
+                      />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+
+      {/* Ajukan Layanan Dialog */}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="rounded-2xl max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              {isCategoryLocked ? `Ajukan ${selectedCat.title}` : "Ajukan Layanan Administrasi"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            {!isCategoryLocked && (
+              <div>
+                <Label className="text-xs font-semibold">Kategori Layanan Utama</Label>
+                <select
+                  value={selectedCatId}
+                  onChange={(e) => {
+                    setSelectedCatId(e.target.value);
+                    const cat = LAYANAN_CATEGORIES.find((c) => c.id === e.target.value);
+                    if (cat) setSubjenis(cat.subtypes[0]);
+                  }}
+                  className="mt-1.5 w-full border rounded-xl px-3 py-2 text-sm font-medium bg-background text-foreground"
+                >
+                  {LAYANAN_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <Label className="text-xs font-semibold">Pilih Spesifikasi / Sub-Jenis Surat</Label>
+              <select
+                value={subjenis}
+                onChange={(e) => setSubjenis(e.target.value)}
+                className="mt-1.5 w-full border rounded-xl px-3 py-2 text-sm bg-background"
+              >
+                {selectedCat.subtypes.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Keperluan / Keterangan Tambahan</Label>
+              <Textarea
+                value={keterangan}
+                onChange={(e) => setKeterangan(e.target.value)}
+                className="mt-1.5 rounded-xl text-sm"
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter className="mt-2">
+            <Button variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>
+              Batal
+            </Button>
+            <Button disabled={busy || !keterangan.trim()} onClick={submit} className="rounded-xl">
+              {busy ? "Mengirim…" : "Kirim Pengajuan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Detail / Official Document Modal */}
+      <SuratPengantarModal
+        item={selectedLayanan}
+        profile={profile}
+        onClose={() => setSelectedLayanan(null)}
+      />
     </div>
   );
 }
@@ -572,50 +1214,93 @@ function TagihanTab({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold tracking-tight">Tagihan Saya</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Bayar manual transfer lalu unggah bukti.
-        </p>
+        <h2 className="text-xl font-bold tracking-tight">Iuran Warga</h2>
       </div>
-      {bills.map((b) => {
-        const status = billStatus(b.id);
-        const lastPayment = payments.find((p) => p.bill_id === b.id);
-        return (
-          <Card key={b.id} className="p-5 rounded-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{b.judul}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{b.periode ?? "—"}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Jatuh tempo: {tanggalSingkat(b.due_date)}
-                </p>
-              </div>
-              <StatusBadge s={status} />
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-2">
-              <p className="text-xl font-extrabold tracking-tight">{rupiah(Number(b.nominal))}</p>
-              {status !== "lunas" && (
-                <UploadBuktiDialog
-                  bill={b}
-                  userId={userId}
-                  existing={lastPayment}
-                  onDone={onChanged}
-                />
+      <Card className="rounded-2xl overflow-hidden border mt-4">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[800px] table-fixed text-sm">
+            <thead className="text-xs text-muted-foreground uppercase tracking-wider border-b bg-secondary/30">
+              <tr>
+                <th className="py-3 px-3 w-[6%] text-center font-semibold whitespace-nowrap">Id</th>
+                <th className="py-3 px-3 w-[22%] text-left font-semibold">Jenis Iuran</th>
+                <th className="py-3 px-3 w-[32%] text-left font-semibold">Keterangan</th>
+                <th className="py-3 px-3 w-[16%] text-left font-semibold whitespace-nowrap">
+                  Tanggal
+                </th>
+                <th className="py-3 px-3 w-[12%] text-right font-semibold whitespace-nowrap">
+                  Nominal
+                </th>
+                <th className="py-3 px-3 w-[12%] text-center font-semibold whitespace-nowrap">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {bills.map((b, i) => {
+                const status = billStatus(b.id);
+                const lastPayment = payments.find((p) => p.bill_id === b.id);
+                const overdue = isBillOverdue(b.due_date);
+                return (
+                  <tr key={b.id} className="hover:bg-secondary/20 transition">
+                    <td className="py-3 px-3 text-center font-mono text-xs text-muted-foreground align-middle whitespace-nowrap">
+                      {i + 1}
+                    </td>
+                    <td className="py-3 px-3 text-left align-middle">
+                      <p className="font-semibold text-foreground leading-tight text-xs break-words">
+                        {b.judul}
+                      </p>
+                    </td>
+                    <td className="py-3 px-3 text-left text-muted-foreground text-xs align-middle">
+                      <p className="line-clamp-2 leading-relaxed break-words">
+                        {b.periode || b.deskripsi || "Iuran Warga RT 008"}
+                      </p>
+                    </td>
+                    <td className="py-3 px-3 text-left text-muted-foreground whitespace-nowrap text-xs align-middle">
+                      <span>
+                        {b.due_date
+                          ? formatDDMMYYYY(b.due_date)
+                          : b.created_at
+                            ? formatDDMMYYYY(b.created_at.split("T")[0])
+                            : "-"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right font-semibold text-xs text-foreground align-middle whitespace-nowrap">
+                      {rupiah(Number(b.nominal))}
+                    </td>
+                    <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
+                      <UploadBuktiDialog
+                        bill={b}
+                        userId={userId}
+                        existing={lastPayment}
+                        onDone={onChanged}
+                      >
+                        <button
+                          type="button"
+                          className="cursor-pointer inline-flex items-center justify-center hover:opacity-80 transition-opacity"
+                          title="Klik untuk bayar / lihat detail"
+                        >
+                          <StatusBadge s={status} />
+                        </button>
+                      </UploadBuktiDialog>
+                    </td>
+                  </tr>
+                );
+              })}
+              {bills.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-12">
+                    <EmptyState
+                      icon={Receipt}
+                      title="Tidak ada tagihan aktif"
+                      description="Tagihan baru akan muncul di sini."
+                    />
+                  </td>
+                </tr>
               )}
-            </div>
-            {lastPayment?.bukti_url && (
-              <p className="text-[10px] text-muted-foreground mt-2 truncate">Bukti tersimpan</p>
-            )}
-          </Card>
-        );
-      })}
-      {bills.length === 0 && (
-        <EmptyState
-          icon={Receipt}
-          title="Tidak ada tagihan aktif"
-          description="Tagihan baru akan muncul di sini."
-        />
-      )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }
@@ -625,19 +1310,42 @@ function UploadBuktiDialog({
   userId,
   existing,
   onDone,
+  children,
 }: {
   bill: Bill;
   userId: string;
   existing?: Payment;
   onDone: () => Promise<void>;
+  children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [catatan, setCatatan] = useState("");
-  const [nominal, setNominal] = useState<string>(String(bill.nominal));
+  const [nominal, setNominal] = useState<string>(formatRibuan(bill.nominal));
   const fileRef = useRef<HTMLInputElement>(null);
+  const [rtInfo, setRtInfo] = useState<{
+    nama?: string;
+    alamat?: string;
+    rekening?: { bank?: string; no?: string; an?: string };
+  } | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from("settings")
+        .select("value")
+        .eq("key", "rt_info")
+        .maybeSingle();
+      if (data?.value) {
+        setRtInfo(data.value as any);
+      }
+    })();
+  }, []);
+
+  const overdue = isBillOverdue(bill.due_date);
 
   const submit = async () => {
+    const numNominal = parseRibuan(nominal);
     const file = fileRef.current?.files?.[0];
     if (!file && !existing?.bukti_url) {
       toast.error("Pilih foto bukti transfer terlebih dahulu");
@@ -658,35 +1366,33 @@ function UploadBuktiDialog({
         const { data, error } = await supabase
           .from("payments")
           .update({
-            nominal: Number(nominal),
+            nominal: numNominal,
             bukti_url,
-            catatan,
             status: "pending",
+            catatan: catatan.trim() || null,
           })
           .eq("id", existing.id)
-          .select("id");
+          .select();
         if (error) throw error;
-        if (!data || data.length === 0) {
-          throw new Error(
-            "Tidak ada pembayaran yang diperbarui. Kirim ulang hanya untuk pembayaran milik Anda yang belum lunas.",
-          );
-        }
       } else {
-        const { error } = await supabase.from("payments").insert({
-          bill_id: bill.id,
-          user_id: userId,
-          nominal: Number(nominal),
-          bukti_url,
-          catatan,
-          status: "pending",
-        });
+        const { data, error } = await supabase
+          .from("payments")
+          .insert({
+            bill_id: bill.id,
+            user_id: userId,
+            nominal: numNominal,
+            bukti_url,
+            status: "pending",
+            catatan: catatan.trim() || null,
+          })
+          .select();
         if (error) throw error;
       }
-      toast.success("Bukti dikirim", { description: "Menunggu verifikasi pengurus." });
+      toast.success("Bukti pembayaran berhasil dikirim");
       setOpen(false);
       await onDone();
-    } catch (e) {
-      toast.error("Gagal mengirim", { description: (e as Error).message });
+    } catch (e: any) {
+      toast.error("Gagal mengirim bukti", { description: e.message });
     } finally {
       setBusy(false);
     }
@@ -695,10 +1401,12 @@ function UploadBuktiDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="rounded-xl">
-          <Upload className="size-3.5 mr-1" />
-          {existing ? "Kirim Ulang" : "Bayar"}
-        </Button>
+        {children ?? (
+          <Button size="sm" className="rounded-xl">
+            <Upload className="size-3.5 mr-1" />
+            {existing ? "Kirim Ulang" : "Bayar"}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="rounded-2xl">
         <DialogHeader>
@@ -708,15 +1416,22 @@ function UploadBuktiDialog({
           <div className="rounded-xl bg-secondary p-3 text-sm">
             <p className="font-semibold">{bill.judul}</p>
             <p className="text-muted-foreground text-xs mt-0.5">
-              Transfer ke <b>BCA 1234567890</b> a/n Kas RT 05
+              Transfer ke{" "}
+              <b>
+                {rtInfo?.rekening?.bank
+                  ? `${rtInfo.rekening.bank} ${rtInfo.rekening.no || ""}`.trim()
+                  : "BCA 1234567890"}
+              </b>{" "}
+              a/n {rtInfo?.rekening?.an || "Kas RT"}
             </p>
           </div>
           <div>
-            <Label>Nominal Transfer</Label>
+            <Label>Nominal Transfer (Rp)</Label>
             <Input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={nominal}
-              onChange={(e) => setNominal(e.target.value)}
+              onChange={(e) => setNominal(formatRibuan(e.target.value))}
               className="mt-1.5 rounded-xl"
             />
           </div>
@@ -754,168 +1469,571 @@ function UploadBuktiDialog({
   );
 }
 
+function AnnouncementDialog({
+  selected,
+  onClose,
+}: {
+  selected: Announcement | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={!!selected} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="rounded-2xl max-h-[85vh] overflow-y-auto max-w-lg">
+        <DialogHeader>
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-[10px] text-muted-foreground">
+              {selected && formatDDMMYYYY(selected.tanggal_kegiatan)}
+            </span>
+          </div>
+          <DialogTitle className="text-lg leading-tight break-words [overflow-wrap:anywhere]">
+            {selected?.judul}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="mt-4 space-y-4">
+          {selected?.attachment_url && (
+            <div className="w-full overflow-hidden rounded-xl border max-w-full">
+              <img
+                src={
+                  supabase.storage.from("pengumuman").getPublicUrl(selected.attachment_url).data
+                    .publicUrl
+                }
+                alt={selected?.judul}
+                className="w-full h-auto max-h-[55vh] object-contain rounded-xl"
+              />
+            </div>
+          )}
+          <p className="text-sm text-foreground/90 whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+            {selected?.isi}
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function InfoTab({ list }: { list: Announcement[] }) {
+  const [selected, setSelected] = useState<Announcement | null>(null);
+  const activeList = useMemo(() => list.filter(isAnnouncementActive), [list]);
+
+  const getPublicUrl = (path: string | null) => {
+    if (!path) return null;
+    if (path.startsWith("http")) return path;
+    const { data } = supabase.storage.from("pengumuman").getPublicUrl(path);
+    return data.publicUrl;
+  };
+
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-bold tracking-tight">Pengumuman</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">Informasi terbaru dari pengurus RT.</p>
       </div>
-      {list.map((a) => (
-        <Card key={a.id} className="p-5 rounded-2xl">
-          <div className="flex items-center gap-2">
-            <KategoriBadge k={a.kategori} />
-            <span className="text-[10px] text-muted-foreground">{waktuRelatif(a.created_at)}</span>
-            {a.pinned && (
-              <Badge variant="secondary" className="rounded-md text-[10px]">
-                Disematkan
-              </Badge>
-            )}
-          </div>
-          <h3 className="font-semibold mt-2 leading-tight">{a.judul}</h3>
-          <p className="text-sm text-muted-foreground mt-1.5 whitespace-pre-line">{a.isi}</p>
-        </Card>
-      ))}
-      {list.length === 0 && (
-        <EmptyState
-          icon={Megaphone}
-          title="Belum ada pengumuman"
-          description="Pengumuman dari pengurus RT akan muncul di sini."
-        />
-      )}
+
+      <Card className="rounded-2xl overflow-hidden border bg-card">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[700px] table-fixed text-sm border-collapse">
+            <thead className="text-left text-xs text-muted-foreground uppercase tracking-wider border-b bg-secondary/30">
+              <tr>
+                <th className="py-3 px-4 w-[5%] text-center font-semibold whitespace-nowrap">Id</th>
+                <th className="py-3 px-4 w-[20%] text-left font-semibold">Judul</th>
+                <th className="py-3 px-4 w-[53%] text-left font-semibold">Keterangan</th>
+                <th className="py-3 px-4 w-[10%] text-center font-semibold whitespace-nowrap">
+                  Foto
+                </th>
+                <th className="py-3 px-4 w-[12%] text-center font-semibold whitespace-nowrap">
+                  Tanggal
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {activeList.map((a, i) => {
+                const fotoUrl = getPublicUrl(a.attachment_url ?? null);
+                return (
+                  <tr
+                    key={a.id}
+                    className="hover:bg-secondary/20 transition cursor-pointer"
+                    onClick={() => setSelected(a)}
+                  >
+                    <td className="py-3 px-4 text-center text-xs font-mono text-muted-foreground align-middle whitespace-nowrap">
+                      {i + 1}
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-foreground align-middle text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="leading-tight line-clamp-2 break-words [overflow-wrap:anywhere]">
+                          {a.judul}
+                        </span>
+                        {a.pinned && (
+                          <Badge variant="secondary" className="rounded-md text-[10px] shrink-0">
+                            Disematkan
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-muted-foreground text-xs align-middle">
+                      <p className="line-clamp-2 leading-relaxed break-words [overflow-wrap:anywhere]">
+                        {a.isi}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 text-center align-middle">
+                      {fotoUrl ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="rounded-lg h-8 px-2 text-xs text-primary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelected(a);
+                          }}
+                        >
+                          <ImageIcon className="size-3.5 mr-1" /> View
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground italic">—</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-center text-xs text-muted-foreground whitespace-nowrap align-middle">
+                      {a.tanggal_kegiatan
+                        ? formatDDMMYYYY(a.tanggal_kegiatan)
+                        : formatDDMMYYYY(a.created_at?.split("T")[0])}
+                    </td>
+                  </tr>
+                );
+              })}
+              {activeList.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-xs text-muted-foreground">
+                    <EmptyState
+                      icon={Megaphone}
+                      title="Belum ada pengumuman"
+                      description="Pengumuman dari pengurus RT 008/001 akan muncul di sini."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <AnnouncementDialog selected={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }
 
-function NotifTab({ list, onRead }: { list: Notification[]; onRead: (id: string) => void }) {
-  const unread = list.filter((n) => !n.read).length;
-  return (
-    <div className="space-y-3">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight">Notifikasi</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">{unread} notifikasi belum dibaca.</p>
-      </div>
-      {list.map((n) => (
-        <Card
-          key={n.id}
-          onClick={() => !n.read && onRead(n.id)}
-          className={`p-4 rounded-2xl flex gap-3 cursor-pointer ${!n.read ? "bg-accent/40 border-primary/20" : ""}`}
-        >
-          <div
-            className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${n.tipe === "alert" ? "bg-warning/15 text-warning-foreground" : n.tipe === "payment" ? "bg-success/15 text-success" : "bg-info/15 text-info"}`}
-          >
-            {n.tipe === "alert" ? (
-              <AlertCircle className="size-4" />
-            ) : n.tipe === "payment" ? (
-              <CheckCircle2 className="size-4" />
-            ) : (
-              <Bell className="size-4" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold leading-tight">{n.judul}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">{n.isi}</p>
-            <p className="text-[10px] text-muted-foreground mt-1.5">{waktuRelatif(n.created_at)}</p>
-          </div>
-          {!n.read && <div className="size-2 rounded-full bg-primary mt-1.5 shrink-0" />}
-        </Card>
-      ))}
-      {list.length === 0 && (
-        <EmptyState
-          icon={Bell}
-          title="Belum ada notifikasi"
-          description="Notifikasi baru akan muncul di sini."
-        />
-      )}
-    </div>
-  );
-}
-
-function AkunTab({
-  nama,
-  blok,
+function ProfilTab({
+  profile,
   email,
-  complaints,
+  onReload,
 }: {
-  nama: string;
-  blok: string;
+  profile: any;
   email: string;
-  complaints: Complaint[];
+  onReload?: () => void;
 }) {
+  const [form, setForm] = useState({
+    nama: profile?.nama ?? "",
+    no_hp: profile?.no_hp ?? "",
+    blok_rumah: profile?.blok_rumah ?? "",
+    jenis_kelamin: profile?.jenis_kelamin ?? "Laki-laki",
+    tanggal_lahir: profile?.tanggal_lahir ?? "",
+    pekerjaan: profile?.pekerjaan ?? "",
+    emergency_contact: profile?.emergency_contact ?? "",
+    avatar_url: profile?.avatar_url ?? "",
+  });
+  const [noKK, setNoKK] = useState<string>("—");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setForm({
+        nama: profile.nama ?? "",
+        no_hp: profile.no_hp ?? "",
+        blok_rumah: profile.blok_rumah ?? "",
+        jenis_kelamin: profile.jenis_kelamin ?? "Laki-laki",
+        tanggal_lahir: profile.tanggal_lahir ?? "",
+        pekerjaan: profile.pekerjaan ?? "",
+        emergency_contact: profile.emergency_contact ?? "",
+        avatar_url: profile.avatar_url ?? "",
+      });
+
+      if (profile.nik) {
+        supabase
+          .from("data_warga" as any)
+          .select("no_kk")
+          .eq("nik", profile.nik)
+          .maybeSingle()
+          .then(({ data }) => {
+            if ((data as any)?.no_kk) setNoKK((data as any).no_kk);
+          });
+      }
+    }
+  }, [profile]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await updateWargaProfile({ data: form });
+      toast.success("Profil warga berhasil diperbarui!");
+      if (onReload) onReload();
+    } catch (err: any) {
+      toast.error("Gagal menyimpan profil", { description: err?.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const [passwordBaru, setPasswordBaru] = useState("");
+  const [konfirmasiPassword, setKonfirmasiPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordBaru.length < 6) {
+      toast.error("Kata sandi minimal 6 karakter");
+      return;
+    }
+    if (passwordBaru !== konfirmasiPassword) {
+      toast.error("Konfirmasi kata sandi baru tidak cocok");
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: passwordBaru });
+      if (error) throw error;
+      toast.success("Kata sandi akun NIK Anda berhasil diperbarui!");
+      setPasswordBaru("");
+      setKonfirmasiPassword("");
+    } catch (err: any) {
+      toast.error("Gagal mengubah kata sandi", { description: err?.message });
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-2xl mx-auto">
+      <Card className="p-6 rounded-3xl text-center border shadow-sm relative overflow-hidden bg-gradient-to-b from-primary/5 via-background to-background">
+        <div className="relative size-24 mx-auto mb-3">
+          {form.avatar_url ? (
+            <img
+              src={form.avatar_url}
+              alt={form.nama}
+              className="size-24 rounded-full object-cover border-4 border-background shadow-md"
+            />
+          ) : (
+            <div className="size-24 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center text-3xl font-extrabold border-4 border-background shadow-md">
+              {(form.nama || "W").charAt(0).toUpperCase()}
+            </div>
+          )}
+        </div>
+
+        <h2 className="text-xl font-bold tracking-tight">{form.nama || "Warga RT 008/001"}</h2>
+        <div className="mt-1.5 flex items-center justify-center">
+          <Badge variant="outline" className="text-xs px-3 py-0.5 rounded-full">
+            Warga RT 008/001
+          </Badge>
+        </div>
+      </Card>
+
+      <Card className="p-6 rounded-3xl border shadow-sm space-y-5">
+        <div className="border-b pb-4">
+          <h3 className="text-base font-bold tracking-tight">Biodata Akun Warga</h3>
+        </div>
+
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="nama">Nama Lengkap (Sesuai KTP)</Label>
+              <Input
+                id="nama"
+                required
+                value={form.nama}
+                onChange={(e) => setForm((f) => ({ ...f, nama: e.target.value }))}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Nomor Induk Kependudukan (NIK)</Label>
+              <Input
+                disabled
+                value={profile?.nik || "—"}
+                className="h-11 rounded-xl bg-secondary/50 font-mono text-xs"
+              />
+              <span className="text-[10px] text-muted-foreground">
+                * NIK terdaftar di RT 008/001
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Nomor Kartu Keluarga (KK)</Label>
+              <Input
+                disabled
+                value={noKK}
+                className="h-11 rounded-xl bg-secondary/50 font-mono text-xs"
+              />
+              <span className="text-[10px] text-muted-foreground">
+                * Terdaftar di KK RT 008/001
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="no_hp">Nomor Telepon / WhatsApp</Label>
+              <Input
+                id="no_hp"
+                value={form.no_hp}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, no_hp: e.target.value.replace(/\D/g, "").slice(0, 13) }))
+                }
+                maxLength={13}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="blok_rumah">Nomor Rumah</Label>
+              <Input
+                id="blok_rumah"
+                value={form.blok_rumah}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    blok_rumah: e.target.value.replace(/\D/g, "").slice(0, 5),
+                  }))
+                }
+                maxLength={5}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="tanggal_lahir">Tanggal Lahir</Label>
+              <DatePickerDDMMYYYY
+                value={form.tanggal_lahir}
+                onChange={(v) => setForm((f) => ({ ...f, tanggal_lahir: v }))}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Jenis Kelamin</Label>
+              <Select
+                value={form.jenis_kelamin}
+                onValueChange={(v) => setForm((f) => ({ ...f, jenis_kelamin: v }))}
+              >
+                <SelectTrigger className="h-11 rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Laki-laki">Laki-laki</SelectItem>
+                  <SelectItem value="Perempuan">Perempuan</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pekerjaan">Pekerjaan</Label>
+              <Input
+                id="pekerjaan"
+                value={form.pekerjaan}
+                onChange={(e) => setForm((f) => ({ ...f, pekerjaan: e.target.value }))}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="emergency_contact">Kontak Darurat</Label>
+              <Input
+                id="emergency_contact"
+                value={form.emergency_contact}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    emergency_contact: e.target.value.replace(/\D/g, "").slice(0, 13),
+                  }))
+                }
+                maxLength={13}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="pt-3">
+            <Button type="submit" disabled={busy} className="w-full h-11 rounded-xl font-medium">
+              {busy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin mr-2" />
+                  Menyimpan Profil…
+                </>
+              ) : (
+                "Simpan Perubahan Profil"
+              )}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card className="p-6 rounded-3xl border shadow-sm space-y-5">
+        <div className="border-b pb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-bold tracking-tight">Ubah Kata Sandi Akun NIK</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Ganti kata sandi awal default Anda dengan kata sandi pribadi yang aman.
+            </p>
+          </div>
+          <KeyRound className="size-5 text-muted-foreground shrink-0" />
+        </div>
+
+        <form onSubmit={handleUpdatePassword} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="password_baru">Kata Sandi Baru</Label>
+              <Input
+                id="password_baru"
+                type="password"
+                required
+                minLength={6}
+                placeholder="Minimal 6 karakter"
+                value={passwordBaru}
+                onChange={(e) => setPasswordBaru(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="konfirmasi_password">Konfirmasi Kata Sandi Baru</Label>
+              <Input
+                id="konfirmasi_password"
+                type="password"
+                required
+                minLength={6}
+                placeholder="Ulangi kata sandi baru"
+                value={konfirmasiPassword}
+                onChange={(e) => setKonfirmasiPassword(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <Button
+              type="submit"
+              disabled={passwordBusy || !passwordBaru || !konfirmasiPassword}
+              variant="outline"
+              className="w-full h-11 rounded-xl font-medium border-primary/30 text-primary hover:bg-primary/5"
+            >
+              {passwordBusy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin mr-2" />
+                  Memproses Kata Sandi…
+                </>
+              ) : (
+                "Ubah Kata Sandi Akun"
+              )}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+function PengaduanTab({ complaints }: { complaints: Complaint[] }) {
+  const { user, profile } = useAuth();
   const [open, setOpen] = useState(false);
   const [thread, setThread] = useState<Complaint | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const filteredComplaints = useMemo(() => {
+    if (statusFilter === "all") return complaints;
+    return complaints.filter((c) => c.status === statusFilter);
+  }, [complaints, statusFilter]);
+
   return (
     <div className="space-y-4">
-      <Card className="p-6 rounded-3xl text-center">
-        <div className="size-20 rounded-full bg-accent text-accent-foreground mx-auto flex items-center justify-center text-2xl font-bold">
-          {nama.charAt(0)}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Pengaduan</h2>
         </div>
-        <h2 className="text-lg font-bold mt-3">{nama}</h2>
-        <p className="text-xs text-muted-foreground">
-          {blok || "—"} • {email}
-        </p>
-        <Badge variant="secondary" className="rounded-full mt-3">
-          Warga Aktif
-        </Badge>
-      </Card>
-
-      <Card className="rounded-2xl divide-y">
-        <button
-          onClick={() => setOpen(true)}
-          className="w-full flex items-center justify-between p-4 hover:bg-secondary/50 transition first:rounded-t-2xl"
-        >
-          <span className="text-sm font-medium">Buat Keluhan Baru</span>
-          <Plus className="size-4 text-muted-foreground" />
-        </button>
-      </Card>
-
-      <div>
-        <div className="flex items-center justify-between mb-2 px-1">
-          <h3 className="text-sm font-bold tracking-tight">Keluhan Saya</h3>
-          <span className="text-[10px] text-muted-foreground">{complaints.length} total</span>
-        </div>
-        <div className="space-y-2">
-          {complaints.length === 0 && (
-            <EmptyState
-              icon={MessageSquare}
-              title="Belum ada keluhan"
-              description="Keluhan yang Anda laporkan akan muncul di sini."
-            />
-          )}
-          {complaints.map((c) => (
-            <Card
-              key={c.id}
-              onClick={() => setThread(c)}
-              className="p-4 rounded-2xl flex items-start gap-3 cursor-pointer hover:bg-secondary/40 transition"
-            >
-              <div className="size-10 rounded-xl bg-accent text-primary flex items-center justify-center shrink-0">
-                <MessageSquare className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant="secondary"
-                    className="rounded-md text-[10px] uppercase tracking-wider"
-                  >
-                    {c.kategori}
-                  </Badge>
-                  <StatusBadge s={c.status} />
-                  <span className="text-[10px] text-muted-foreground">
-                    {waktuRelatif(c.created_at)}
-                  </span>
-                </div>
-                <p className="text-sm font-semibold mt-1 leading-tight">{c.judul}</p>
-                <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{c.deskripsi}</p>
-              </div>
-              <ChevronRight className="size-4 text-muted-foreground mt-1.5 shrink-0" />
-            </Card>
-          ))}
+        <div className="flex items-center gap-2">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-40 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua Status</SelectItem>
+              <SelectItem value="pending">Menunggu</SelectItem>
+              <SelectItem value="processing">Proses</SelectItem>
+              <SelectItem value="completed">Selesai</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button size="sm" className="rounded-xl" onClick={() => setOpen(true)}>
+            <Plus className="size-3.5 mr-1" /> Ajukan
+          </Button>
         </div>
       </div>
 
-      <BuatKeluhanDialog open={open} onOpenChange={setOpen} />
+      <Card className="rounded-2xl overflow-hidden border">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[800px] table-fixed text-sm">
+            <thead className="text-xs text-muted-foreground uppercase tracking-wider border-b bg-secondary/30">
+              <tr>
+                <th className="py-3 px-4 w-[8%] text-center font-semibold">Id</th>
+                <th className="py-3 px-4 w-[24%] text-left font-semibold">Username</th>
+                <th className="py-3 px-4 w-[38%] text-left font-semibold">Keterangan</th>
+                <th className="py-3 px-4 w-[16%] text-center font-semibold whitespace-nowrap">
+                  Tanggal
+                </th>
+                <th className="py-3 px-4 w-[14%] text-center font-semibold whitespace-nowrap">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filteredComplaints.map((c, i) => (
+                <tr
+                  key={c.id}
+                  className="hover:bg-secondary/20 transition cursor-pointer"
+                  onClick={() => setThread(c)}
+                >
+                  <td className="py-3 px-4 text-center text-xs font-mono text-muted-foreground align-middle whitespace-nowrap">
+                    {i + 1}
+                  </td>
+                  <td className="py-3 px-4 text-left font-semibold text-foreground text-xs align-middle">
+                    <p className="line-clamp-1 break-words">{profile?.nama ?? "Warga"}</p>
+                  </td>
+                  <td className="py-3 px-4 text-left text-xs align-middle">
+                    <p className="font-semibold text-foreground leading-tight text-xs break-words [overflow-wrap:anywhere]">
+                      {c.judul}
+                    </p>
+                  </td>
+                  <td className="py-3 px-4 text-center text-xs text-muted-foreground whitespace-nowrap align-middle">
+                    {c.created_at ? formatDDMMYYYY(c.created_at.split("T")[0]) : "-"}
+                  </td>
+                  <td className="py-3 px-4 text-center align-middle whitespace-nowrap">
+                    <StatusBadge s={c.status} />
+                  </td>
+                </tr>
+              ))}
+              {filteredComplaints.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-12">
+                    <EmptyState
+                      icon={MessageSquareWarning}
+                      title="Tidak ada pengaduan warga"
+                      description="Pengaduan baru dari warga akan ditampilkan di sini."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <BuatPengaduanDialog open={open} onOpenChange={setOpen} />
       {thread && (
-        <KeluhanThreadDialog
+        <PengaduanThreadDialog
           complaint={thread}
           open={!!thread}
           onOpenChange={(v) => !v && setThread(null)}
@@ -925,7 +2043,7 @@ function AkunTab({
   );
 }
 
-function KeluhanThreadDialog({
+function PengaduanThreadDialog({
   complaint,
   open,
   onOpenChange,
@@ -962,18 +2080,23 @@ function KeluhanThreadDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, complaint.id]);
 
+  const canChat = complaint.status === "processing";
+  let disabledMessage = "";
+  if (complaint.status === "pending") {
+    disabledMessage =
+      "Pengaduan masih menunggu respon ketua RT 008/001. Pengaduan dapat digunakan setelah diproses.";
+  } else if (complaint.status === "rejected") {
+    disabledMessage = "Pengaduan ini ditolak oleh ketua RT 008/001.";
+  } else if (complaint.status === "completed") {
+    disabledMessage = "Pengaduan ini telah selesai ditangani ketua RT 008/001.";
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl max-w-lg">
         <DialogHeader>
-          <DialogTitle>Percakapan Keluhan</DialogTitle>
+          <DialogTitle>Percakapan Pengaduan</DialogTitle>
         </DialogHeader>
-        <div className="rounded-xl bg-secondary/50 p-3 text-sm">
-          <b>{complaint.judul}</b>
-          <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-line">
-            {complaint.deskripsi}
-          </p>
-        </div>
         <div className="max-h-72 overflow-y-auto space-y-2 py-2">
           {replies.length === 0 && (
             <p className="text-xs text-muted-foreground text-center py-6">
@@ -997,24 +2120,29 @@ function KeluhanThreadDialog({
             );
           })}
         </div>
-        <div className="flex gap-2">
-          <Textarea
-            rows={2}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Tulis balasan…"
-            className="rounded-xl"
-          />
-          <Button onClick={send} disabled={busy || !text.trim()} className="rounded-xl self-end">
-            <Send className="size-4" />
-          </Button>
-        </div>
+        {canChat ? (
+          <div className="flex gap-2">
+            <Textarea
+              rows={2}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="rounded-xl"
+            />
+            <Button onClick={send} disabled={busy || !text.trim()} className="rounded-xl self-end">
+              <Send className="size-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-muted/50 border p-3 text-center text-xs text-muted-foreground font-medium">
+            {disabledMessage || "Fitur chat tidak tersedia untuk status pengaduan saat ini."}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function BuatKeluhanDialog({
+function BuatPengaduanDialog({
   open,
   onOpenChange,
 }: {
@@ -1023,29 +2151,28 @@ function BuatKeluhanDialog({
 }) {
   const { user } = useAuth();
   const [judul, setJudul] = useState("");
-  const [kategori, setKategori] = useState("umum");
   const [deskripsi, setDeskripsi] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (!user) return;
     if (!judul.trim()) {
-      toast.error("Judul keluhan wajib diisi");
+      toast.error("Judul pengaduan wajib diisi");
       return;
     }
     if (!deskripsi.trim()) {
-      toast.error("Deskripsi keluhan wajib diisi");
+      toast.error("Deskripsi pengaduan wajib diisi");
       return;
     }
     setBusy(true);
     const { error } = await supabase
       .from("complaints")
-      .insert({ user_id: user.id, judul, kategori, deskripsi });
+      .insert({ user_id: user.id, judul, kategori: "umum", deskripsi });
     setBusy(false);
     if (error) {
       toast.error("Gagal mengirim", { description: error.message });
       return;
     }
-    toast.success("Keluhan terkirim ke pengurus.");
+    toast.success("Pengaduan terkirim ke pengurus.");
     setJudul("");
     setDeskripsi("");
     onOpenChange(false);
@@ -1054,7 +2181,7 @@ function BuatKeluhanDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl">
         <DialogHeader>
-          <DialogTitle>Keluhan Baru</DialogTitle>
+          <DialogTitle>Pengaduan Baru</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
@@ -1063,16 +2190,6 @@ function BuatKeluhanDialog({
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
               className="mt-1.5 rounded-xl"
-              placeholder="Contoh: Lampu jalan mati"
-            />
-          </div>
-          <div>
-            <Label>Kategori</Label>
-            <Input
-              value={kategori}
-              onChange={(e) => setKategori(e.target.value)}
-              className="mt-1.5 rounded-xl"
-              placeholder="fasilitas / kebersihan / keamanan"
             />
           </div>
           <div>
