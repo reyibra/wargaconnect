@@ -1,5 +1,5 @@
 {
-  "name": "tanstack_start_ts",
+  "name": "wargaconnect",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "deploy": "wrangler deploy --config dist/wargaconnect/wrangler.json",
     "start": "node .output/server/index.mjs",
     "test": "vitest run",
     "preview": "vite preview",
