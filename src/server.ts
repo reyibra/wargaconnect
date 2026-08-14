@@ -71,6 +71,7 @@ export default {
     try {
       if (env && typeof env === "object") {
         Object.assign(process.env, env as Record<string, string>);
+        (globalThis as Record<string, unknown>).__CF_ENV__ = env;
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
