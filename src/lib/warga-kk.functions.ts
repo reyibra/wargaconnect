@@ -54,29 +54,49 @@ export const adminListKK = createServerFn({ method: "GET" })
       { data: wargaList, error: wargaErr },
       { data: profiles },
     ] = await Promise.all([
-      (supabaseAdmin as any)
-        .from("kartu_keluarga")
+      supabaseAdmin
+        .from("kartu_keluarga" as never)
         .select("*")
         .order("created_at", { ascending: false }),
-      (supabaseAdmin as any)
-        .from("data_warga")
+      supabaseAdmin
+        .from("data_warga" as never)
         .select("*")
         .order("created_at", { ascending: true }),
-      (supabaseAdmin as any).from("profiles").select("*"),
+      supabaseAdmin.from("profiles").select("*"),
     ]);
 
     if (kkErr) throw new Error(kkErr.message);
     if (wargaErr) throw new Error(wargaErr.message);
 
-    const profileByUserId = new Map<string, any>();
-    const profileByNik = new Map<string, any>();
+    type ProfileItem = Record<string, unknown> & {
+      id: string;
+      nik?: string;
+      nama?: string;
+      no_hp?: string;
+      blok_rumah?: string;
+      jenis_kelamin?: string;
+      tanggal_lahir?: string;
+      pekerjaan?: string;
+      avatar_url?: string;
+    };
+    type WargaItem = Record<string, unknown> & {
+      id: string;
+      nik?: string;
+      user_id?: string;
+      nama?: string;
+      kk_id?: string;
+      no_kk?: string;
+    };
 
-    (profiles ?? []).forEach((p: any) => {
+    const profileByUserId = new Map<string, ProfileItem>();
+    const profileByNik = new Map<string, ProfileItem>();
+
+    ((profiles ?? []) as ProfileItem[]).forEach((p) => {
       if (p.id) profileByUserId.set(p.id, p);
       if (p.nik?.trim()) profileByNik.set(p.nik.trim(), p);
     });
 
-    const syncedWargaList = (wargaList ?? []).map((w: any) => {
+    const syncedWargaList = ((wargaList ?? []) as WargaItem[]).map((w) => {
       const cleanNik = w.nik?.trim();
       const matchedProf =
         (w.user_id ? profileByUserId.get(w.user_id) : null) ||
@@ -90,10 +110,10 @@ export const adminListKK = createServerFn({ method: "GET" })
             : w.nama;
 
         if (!w.user_id || (bestNama && w.nama !== bestNama)) {
-          (supabaseAdmin as any)
-            .from("data_warga")
-            .update({ user_id: userId, nama: bestNama })
-            .eq("id", w.id)
+          supabaseAdmin
+            .from("data_warga" as never)
+            .update({ user_id: userId, nama: bestNama } as never)
+            .eq("id" as never, w.id as never)
             .then(() => {});
         }
 
@@ -113,8 +133,8 @@ export const adminListKK = createServerFn({ method: "GET" })
       return w;
     });
 
-    const mapKK = (kkList ?? []).map((kk: any) => {
-      const anggota = syncedWargaList.filter((w: any) => w.kk_id === kk.id || w.no_kk === kk.no_kk);
+    const mapKK = ((kkList ?? []) as Record<string, unknown>[]).map((kk) => {
+      const anggota = syncedWargaList.filter((w) => w.kk_id === kk.id || w.no_kk === kk.no_kk);
       return { ...kk, anggota };
     });
 
@@ -145,7 +165,7 @@ export const adminAddKK = createServerFn({ method: "POST" })
       throw new Error("Hanya Ketua RT atau Admin yang dapat menambah Kartu Keluarga.");
     }
 
-    const { data: inserted, error } = await (supabaseAdmin as any)
+    const { data: inserted, error } = await (supabaseAdmin as never)
       .from("kartu_keluarga")
       .insert({
         no_kk: data.no_kk,
@@ -156,10 +176,10 @@ export const adminAddKK = createServerFn({ method: "POST" })
       .single();
 
     if (error) {
-      if (error.message.includes("unique") || error.code === "23505") {
+      if ((error as Error).message.includes("unique") || error.code === "23505") {
         throw new Error("Nomor KK ini sudah terdaftar di sistem.");
       }
-      throw new Error(error.message);
+      throw new Error((error as Error).message);
     }
 
     return inserted;
@@ -190,7 +210,7 @@ export const adminUpdateKK = createServerFn({ method: "POST" })
       throw new Error("Hanya Ketua RT atau Admin yang dapat mengubah Kartu Keluarga.");
     }
 
-    const { error } = await (supabaseAdmin as any)
+    const { error } = await (supabaseAdmin as never)
       .from("kartu_keluarga")
       .update({
         no_kk: data.no_kk,
@@ -199,10 +219,10 @@ export const adminUpdateKK = createServerFn({ method: "POST" })
       })
       .eq("id", data.id);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error((error as Error).message);
 
     // Sync no_kk in data_warga
-    await (supabaseAdmin as any)
+    await (supabaseAdmin as never)
       .from("data_warga")
       .update({ no_kk: data.no_kk })
       .eq("kk_id", data.id);
@@ -224,12 +244,12 @@ export const adminDeleteKK = createServerFn({ method: "POST" })
       throw new Error("Hanya Ketua RT atau Admin yang dapat menghapus Kartu Keluarga.");
     }
 
-    const { error } = await (supabaseAdmin as any)
+    const { error } = await (supabaseAdmin as never)
       .from("kartu_keluarga")
       .delete()
       .eq("id", data.id);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error((error as Error).message);
     return { success: true };
   });
 
@@ -263,7 +283,7 @@ export const adminAddWargaNik = createServerFn({ method: "POST" })
 
     const finalNama = data.nama?.trim() || `Warga (${data.nik})`;
 
-    const { data: inserted, error } = await (supabaseAdmin as any)
+    const { data: inserted, error } = await (supabaseAdmin as never)
       .from("data_warga")
       .insert({
         kk_id: data.kk_id,
@@ -282,10 +302,10 @@ export const adminAddWargaNik = createServerFn({ method: "POST" })
       .single();
 
     if (error) {
-      if (error.message.includes("unique") || error.code === "23505") {
+      if ((error as Error).message.includes("unique") || error.code === "23505") {
         throw new Error(`NIK ${data.nik} sudah terdaftar di Data Warga.`);
       }
-      throw new Error(error.message);
+      throw new Error((error as Error).message);
     }
 
     return inserted;
@@ -318,13 +338,13 @@ export const adminUpdateWargaNik = createServerFn({ method: "POST" })
       throw new Error("Hanya Ketua RT atau Admin yang dapat merubah data warga.");
     }
 
-    const { data: existing } = await (supabaseAdmin as any)
+    const { data: existing } = await (supabaseAdmin as never)
       .from("data_warga")
       .select("user_id, nama")
       .eq("id", data.id)
       .single();
 
-    const updatePayload: Record<string, any> = {
+    const updatePayload: Record<string, unknown> = {
       nik: data.nik,
     };
     if (data.nama !== undefined) updatePayload.nama = data.nama;
@@ -337,17 +357,17 @@ export const adminUpdateWargaNik = createServerFn({ method: "POST" })
     if (data.status_tinggal !== undefined)
       updatePayload.status_tinggal = data.status_tinggal || "Tetap";
 
-    const { error } = await (supabaseAdmin as any)
+    const { error } = await (supabaseAdmin as never)
       .from("data_warga")
       .update(updatePayload)
       .eq("id", data.id);
 
-    if (error) throw new Error(error.message);
+    if (error) throw new Error((error as Error).message);
 
     // Sync profile if user_id linked or profile exists by NIK
     const targetUserId = existing?.user_id;
     if (targetUserId) {
-      const profilePayload: Record<string, any> = { nik: data.nik };
+      const profilePayload: Record<string, unknown> = { nik: data.nik };
       if (data.nama) profilePayload.nama = data.nama;
       if (data.no_hp !== undefined) profilePayload.no_hp = data.no_hp || null;
       if (data.blok_rumah !== undefined) profilePayload.blok_rumah = data.blok_rumah || null;
@@ -357,16 +377,16 @@ export const adminUpdateWargaNik = createServerFn({ method: "POST" })
         profilePayload.tanggal_lahir = data.tanggal_lahir || null;
       if (data.pekerjaan !== undefined) profilePayload.pekerjaan = data.pekerjaan || null;
 
-      await (supabaseAdmin as any).from("profiles").update(profilePayload).eq("id", targetUserId);
+      await (supabaseAdmin as never).from("profiles").update(profilePayload).eq("id", targetUserId);
     } else if (data.nik) {
-      const { data: profByNik } = await (supabaseAdmin as any)
+      const { data: profByNik } = await (supabaseAdmin as never)
         .from("profiles")
         .select("id")
         .eq("nik", data.nik.trim())
         .maybeSingle();
 
       if (profByNik) {
-        const profilePayload: Record<string, any> = { nik: data.nik };
+        const profilePayload: Record<string, unknown> = { nik: data.nik };
         if (data.nama) profilePayload.nama = data.nama;
         if (data.no_hp !== undefined) profilePayload.no_hp = data.no_hp || null;
         if (data.blok_rumah !== undefined) profilePayload.blok_rumah = data.blok_rumah || null;
@@ -376,9 +396,12 @@ export const adminUpdateWargaNik = createServerFn({ method: "POST" })
           profilePayload.tanggal_lahir = data.tanggal_lahir || null;
         if (data.pekerjaan !== undefined) profilePayload.pekerjaan = data.pekerjaan || null;
 
-        await (supabaseAdmin as any).from("profiles").update(profilePayload).eq("id", profByNik.id);
+        await (supabaseAdmin as never)
+          .from("profiles")
+          .update(profilePayload)
+          .eq("id", profByNik.id);
 
-        await (supabaseAdmin as any)
+        await (supabaseAdmin as never)
           .from("data_warga")
           .update({ user_id: profByNik.id })
           .eq("id", data.id);
@@ -403,15 +426,15 @@ export const adminDeleteWargaNik = createServerFn({ method: "POST" })
     }
 
     // 1. Ambil data warga untuk mengecek user_id dan NIK
-    const { data: dw } = await (supabaseAdmin as any)
+    const { data: dw } = await (supabaseAdmin as never)
       .from("data_warga")
       .select("id, user_id, nik")
       .eq("id", data.id)
       .maybeSingle();
 
     // 2. Hapus dari data_warga
-    const { error } = await (supabaseAdmin as any).from("data_warga").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    const { error } = await (supabaseAdmin as never).from("data_warga").delete().eq("id", data.id);
+    if (error) throw new Error((error as Error).message);
 
     // 3. Jika data warga memiliki akun auth / profile terkait, hapus akun tersebut agar NIK tidak bisa dipakai login lagi
     if (dw) {
@@ -425,7 +448,7 @@ export const adminDeleteWargaNik = createServerFn({ method: "POST" })
         if (existingUser) {
           targetUserId = existingUser.id;
         } else {
-          const { data: prof } = await (supabaseAdmin as any)
+          const { data: prof } = await (supabaseAdmin as never)
             .from("profiles")
             .select("id")
             .eq("nik", cleanNik)
@@ -462,7 +485,7 @@ export const loginByNik = createServerFn({ method: "POST" })
     const inputPassword = data.password;
 
     // 1. Cari NIK di data_warga
-    const { data: resident, error: dwErr } = await (supabaseAdmin as any)
+    const { data: resident, error: dwErr } = await (supabaseAdmin as never)
       .from("data_warga")
       .select("*")
       .eq("nik", cleanNik)
@@ -504,7 +527,7 @@ export const loginByNik = createServerFn({ method: "POST" })
         userId = newUser.user.id;
       }
 
-      await (supabaseAdmin as any)
+      await (supabaseAdmin as never)
         .from("data_warga")
         .update({ user_id: userId })
         .eq("id", resident.id);
@@ -543,14 +566,14 @@ export const loginByNik = createServerFn({ method: "POST" })
     }
 
     // 4. Pastikan profile ada & status = 'active'
-    const { data: existingProfile } = await (supabaseAdmin as any)
+    const { data: existingProfile } = await (supabaseAdmin as never)
       .from("profiles")
       .select("id, nama")
       .eq("id", userId)
       .maybeSingle();
 
     if (!existingProfile) {
-      await (supabaseAdmin as any).from("profiles").insert({
+      await (supabaseAdmin as never).from("profiles").insert({
         id: userId,
         nama: resident.nama,
         nik: resident.nik,
@@ -571,7 +594,7 @@ export const loginByNik = createServerFn({ method: "POST" })
           ? existingProfile.nama.trim()
           : resident.nama;
 
-      await (supabaseAdmin as any)
+      await (supabaseAdmin as never)
         .from("profiles")
         .update({
           status: "active",
@@ -581,7 +604,7 @@ export const loginByNik = createServerFn({ method: "POST" })
         })
         .eq("id", userId);
 
-      await (supabaseAdmin as any)
+      await (supabaseAdmin as never)
         .from("data_warga")
         .update({
           user_id: userId,
@@ -591,7 +614,7 @@ export const loginByNik = createServerFn({ method: "POST" })
     }
 
     // 5. Pastikan role 'warga' ada di user_roles
-    const { data: existingRole } = await (supabaseAdmin as any)
+    const { data: existingRole } = await (supabaseAdmin as never)
       .from("user_roles")
       .select("id")
       .eq("user_id", userId)
@@ -599,7 +622,7 @@ export const loginByNik = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!existingRole) {
-      await (supabaseAdmin as any).from("user_roles").insert({
+      await (supabaseAdmin as never).from("user_roles").insert({
         user_id: userId,
         role: "warga",
       });
@@ -642,7 +665,7 @@ export const adminResetNikPassword = createServerFn({ method: "POST" })
     let targetUser = (usersList?.users ?? []).find((u) => u.email === syntheticEmail);
 
     if (!targetUser) {
-      const { data: dw } = await (supabaseAdmin as any)
+      const { data: dw } = await (supabaseAdmin as never)
         .from("data_warga")
         .select("id, nama, nik, user_id")
         .eq("nik", cleanNik)
@@ -662,7 +685,7 @@ export const adminResetNikPassword = createServerFn({ method: "POST" })
       if (createErr) throw new Error(createErr.message);
       targetUser = newUser.user;
 
-      await (supabaseAdmin as any)
+      await (supabaseAdmin as never)
         .from("data_warga")
         .update({ user_id: targetUser.id })
         .eq("id", dw.id);
@@ -709,7 +732,7 @@ export const updateWargaProfile = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const uid = context.userId;
 
-    const { data: prof } = await (supabaseAdmin as any)
+    const { data: prof } = await (supabaseAdmin as never)
       .from("profiles")
       .select("nik")
       .eq("id", uid)
@@ -717,7 +740,7 @@ export const updateWargaProfile = createServerFn({ method: "POST" })
 
     const userNik = prof?.nik?.trim();
 
-    const { error: profErr } = await (supabaseAdmin as any)
+    const { error: profErr } = await (supabaseAdmin as never)
       .from("profiles")
       .update({
         nama: data.nama,
@@ -746,12 +769,12 @@ export const updateWargaProfile = createServerFn({ method: "POST" })
     };
 
     if (userNik) {
-      await (supabaseAdmin as any)
+      await (supabaseAdmin as never)
         .from("data_warga")
         .update(dwUpdate)
         .or(`user_id.eq.${uid},nik.eq.${userNik}`);
     } else {
-      await (supabaseAdmin as any).from("data_warga").update(dwUpdate).eq("user_id", uid);
+      await (supabaseAdmin as never).from("data_warga").update(dwUpdate).eq("user_id", uid);
     }
 
     return { success: true };

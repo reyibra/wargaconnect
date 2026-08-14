@@ -10,7 +10,8 @@ vi.mock("@tanstack/react-router", () => ({
     React.createElement("a", rest as Record<string, unknown>, children),
 }));
 
-import { RegisterPage, mapSignUpError } from "./register";
+import { RegisterPage } from "./register";
+import { mapSignUpError } from "@/lib/signup-helpers";
 
 describe("Register page — Centralized NIK Registration Info", () => {
   it("renders centralized registration guidance", () => {

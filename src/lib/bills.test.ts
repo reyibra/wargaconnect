@@ -228,5 +228,3 @@ describe("calculateTotalUnpaid and calculateTotalPaid", () => {
     expect(unpaid).toBe(0);
   });
 });
-
-

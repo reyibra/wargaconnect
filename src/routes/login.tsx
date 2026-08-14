@@ -71,8 +71,8 @@ function LoginPage() {
       } else {
         toast.success(`Selamat datang kembali, ${creds.nama}!`);
       }
-    } catch (e: any) {
-      const msg = e?.message || "NIK atau kata sandi tidak valid.";
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "NIK atau kata sandi tidak valid.";
       setErr(msg);
       toast.error("Gagal Masuk", { description: msg });
     } finally {

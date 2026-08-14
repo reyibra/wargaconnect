@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -114,7 +114,7 @@ export const Route = createFileRoute("/bendahara")({
           <AlertTriangle className="size-6" />
         </div>
         <h2 className="text-lg font-semibold">Gagal memuat halaman Bendahara</h2>
-        <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+        <p className="text-sm text-muted-foreground mt-1">{(error as Error).message}</p>
         <Button className="mt-4 rounded-xl" onClick={reset}>
           Coba Lagi
         </Button>
@@ -860,7 +860,7 @@ function LaporanSection() {
   const { txs } = useTransactions();
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMonth, setExportMonth] = useState("all");
-  const [rtInfo, setRtInfo] = useState<any>(null);
+  const [rtInfo, setRtInfo] = useState<Record<string, string> | null>(null);
   const [ketuaRtName, setKetuaRtName] = useState<string>("");
   const [bendaharaName, setBendaharaName] = useState<string>("");
   const [filterMonths, setFilterMonths] = useState<number>(6);
@@ -1519,7 +1519,7 @@ function TagihanSection() {
 
     const { data, error } = await supabase.from("bills").delete().eq("id", b.id).select("id");
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     toast.success("Tagihan berhasil dihapus");
@@ -1537,10 +1537,7 @@ function TagihanSection() {
     () => calculateTotalUnpaid(bills, paymentsList),
     [bills, paymentsList],
   );
-  const totalPaid = useMemo(
-    () => calculateTotalPaid(bills, paymentsList),
-    [bills, paymentsList],
-  );
+  const totalPaid = useMemo(() => calculateTotalPaid(bills, paymentsList), [bills, paymentsList]);
 
   const monthLabel = (key: string) => {
     const [y, m] = key.split("-").map(Number);
@@ -2448,7 +2445,7 @@ function RiwayatTransaksiLaporanSection() {
     return new Date(y, m - 1, 1).toLocaleString("id-ID", { month: "long", year: "numeric" });
   };
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     setLoading(true);
     try {
       let payQuery = supabase
@@ -2539,7 +2536,7 @@ function RiwayatTransaksiLaporanSection() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth, typeFilter, page]);
 
   useEffect(() => {
     void reload();
@@ -2561,7 +2558,7 @@ function RiwayatTransaksiLaporanSection() {
     return () => {
       void supabase.removeChannel(ch);
     };
-  }, [typeFilter, selectedMonth, page]);
+  }, [typeFilter, selectedMonth, page, reload]);
 
   return (
     <Card className="rounded-2xl overflow-hidden border mt-6 bg-card">

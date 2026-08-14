@@ -2,15 +2,23 @@
 import { describe, it, expect, vi } from "vitest";
 import { loginByNik, adminResetNikPassword, updateWargaProfile } from "@/lib/warga-kk.functions";
 
+type MockFnObj = {
+  _validator?: (v: unknown) => unknown;
+  _handler?: (h: unknown) => unknown;
+  middleware?: () => MockFnObj;
+  validator?: (v: (input: unknown) => unknown) => MockFnObj;
+  handler?: (h: (args: { data: unknown; context: unknown }) => unknown) => MockFnObj;
+};
+
 vi.mock("@tanstack/react-start", () => ({
-  createServerFn: (opts: any) => {
-    const fnObj: any = {
+  createServerFn: () => {
+    const fnObj: MockFnObj = {
       middleware: () => fnObj,
-      validator: (v: any) => {
+      validator: (v: (input: unknown) => unknown) => {
         fnObj._validator = v;
         return fnObj;
       },
-      handler: (h: any) => {
+      handler: (h: (args: { data: unknown; context: unknown }) => unknown) => {
         fnObj._handler = h;
         return fnObj;
       },
@@ -39,7 +47,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 describe("Login & Data Warga Password Sync", () => {
   it("validates that NIK login requires a password", () => {
-    const validator = (loginByNik as any)._validator;
+    const fnObj = loginByNik as unknown as { _validator: { parse: (d: unknown) => unknown } };
+    const validator = fnObj._validator;
     expect(validator).toBeDefined();
 
     // Invalid: missing password
@@ -54,7 +63,10 @@ describe("Login & Data Warga Password Sync", () => {
   });
 
   it("validates adminResetNikPassword input schema", () => {
-    const validator = (adminResetNikPassword as any)._validator;
+    const fnObj = adminResetNikPassword as unknown as {
+      _validator: { parse: (d: unknown) => unknown };
+    };
+    const validator = fnObj._validator;
     expect(validator).toBeDefined();
 
     // Invalid: password too short (< 6 chars)
@@ -66,7 +78,10 @@ describe("Login & Data Warga Password Sync", () => {
   });
 
   it("validates updateWargaProfile input schema", () => {
-    const validator = (updateWargaProfile as any)._validator;
+    const fnObj = updateWargaProfile as unknown as {
+      _validator: { parse: (d: unknown) => { nama: string; no_hp: string } };
+    };
+    const validator = fnObj._validator;
     expect(validator).toBeDefined();
 
     expect(() => validator.parse({ nama: "A" })).toThrow();

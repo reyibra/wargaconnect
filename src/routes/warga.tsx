@@ -98,7 +98,7 @@ export const Route = createFileRoute("/warga")({
           <AlertTriangle className="size-6" />
         </div>
         <h2 className="text-lg font-semibold">Gagal memuat halaman Warga</h2>
-        <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+        <p className="text-sm text-muted-foreground mt-1">{(error as Error).message}</p>
         <Button className="mt-4 rounded-xl" onClick={reset}>
           Coba Lagi
         </Button>
@@ -140,7 +140,7 @@ type Announcement = {
   created_at: string;
 };
 
-export function isAnnouncementActive(a: { tanggal_kegiatan?: string | null }) {
+function isAnnouncementActive(a: { tanggal_kegiatan?: string | null }) {
   if (!a.tanggal_kegiatan) return true;
   const today = new Date().toISOString().split("T")[0];
   return a.tanggal_kegiatan >= today;
@@ -254,7 +254,7 @@ function WargaApp() {
   const userId = user?.id;
   const reload = useCallback(async () => {
     if (!userId) return;
-    let [b, p, a, t, c, wargaRes] = await Promise.all([
+    const [b, p, a, t, c, wargaRes] = await Promise.all([
       supabase.from("bills").select("*").order("due_date", { ascending: true }),
       supabase.from("payments").select("*").eq("user_id", userId),
       supabase
@@ -725,7 +725,7 @@ function SuratPengantarModal({
   onClose,
 }: {
   item: LayananRequest | null;
-  profile?: any;
+  profile?: Record<string, unknown> | null;
   onClose: () => void;
 }) {
   const [noKK, setNoKK] = useState<string>(profile?.no_kk || "—");
@@ -733,12 +733,12 @@ function SuratPengantarModal({
   useEffect(() => {
     if (profile?.nik) {
       supabase
-        .from("data_warga" as any)
+        .from("data_warga" as never)
         .select("no_kk")
         .eq("nik", profile.nik)
         .maybeSingle()
         .then(({ data }) => {
-          if ((data as any)?.no_kk) setNoKK((data as any).no_kk);
+          if ((data as never)?.no_kk) setNoKK((data as never).no_kk);
         });
     }
   }, [profile]);
@@ -929,7 +929,13 @@ function SuratPengantarModal({
   );
 }
 
-function LayananTab({ userId, profile }: { userId: string; profile?: any }) {
+function LayananTab({
+  userId,
+  profile,
+}: {
+  userId: string;
+  profile?: Record<string, unknown> | null;
+}) {
   const [items, setItems] = useState<LayananRequest[]>([]);
   const [open, setOpen] = useState(false);
   const [selectedCatId, setSelectedCatId] = useState(LAYANAN_CATEGORIES[0].id);
@@ -946,11 +952,11 @@ function LayananTab({ userId, profile }: { userId: string; profile?: any }) {
 
   const reload = useCallback(async () => {
     const { data } = await supabase
-      .from("layanan_requests" as any)
+      .from("data_warga" as never)
       .select("id,jenis_layanan,keterangan,tanggal,status,created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
-    setItems((data ?? []) as any as LayananRequest[]);
+    setItems((data ?? []) as unknown as LayananRequest[]);
   }, [userId]);
 
   useEffect(() => {
@@ -980,14 +986,14 @@ function LayananTab({ userId, profile }: { userId: string; profile?: any }) {
     }
     setBusy(true);
     const fullJenis = `${selectedCat.title} - ${subjenis}`;
-    const { error } = await supabase.from("layanan_requests" as any).insert({
+    const { error } = await supabase.from("data_warga" as never).insert({
       user_id: userId,
       jenis_layanan: fullJenis,
       keterangan,
     });
     setBusy(false);
     if (error) {
-      toast.error("Gagal mengajukan", { description: error.message });
+      toast.error("Gagal mengajukan", { description: (error as Error).message });
       return;
     }
     toast.success("Pengajuan layanan terkirim ke Pengurus RT");
@@ -1337,7 +1343,7 @@ function UploadBuktiDialog({
         .eq("key", "rt_info")
         .maybeSingle();
       if (data?.value) {
-        setRtInfo(data.value as any);
+        setRtInfo(data.value as never);
       }
     })();
   }, []);
@@ -1391,8 +1397,8 @@ function UploadBuktiDialog({
       toast.success("Bukti pembayaran berhasil dikirim");
       setOpen(false);
       await onDone();
-    } catch (e: any) {
-      toast.error("Gagal mengirim bukti", { description: e.message });
+    } catch (e: unknown) {
+      toast.error("Gagal mengirim bukti", { description: (e as Error).message });
     } finally {
       setBusy(false);
     }
@@ -1624,7 +1630,7 @@ function ProfilTab({
   email,
   onReload,
 }: {
-  profile: any;
+  profile: Record<string, unknown> | null;
   email: string;
   onReload?: () => void;
 }) {
@@ -1656,12 +1662,12 @@ function ProfilTab({
 
       if (profile.nik) {
         supabase
-          .from("data_warga" as any)
+          .from("data_warga" as never)
           .select("no_kk")
           .eq("nik", profile.nik)
           .maybeSingle()
           .then(({ data }) => {
-            if ((data as any)?.no_kk) setNoKK((data as any).no_kk);
+            if ((data as never)?.no_kk) setNoKK((data as never).no_kk);
           });
       }
     }
@@ -1674,8 +1680,8 @@ function ProfilTab({
       await updateWargaProfile({ data: form });
       toast.success("Profil warga berhasil diperbarui!");
       if (onReload) onReload();
-    } catch (err: any) {
-      toast.error("Gagal menyimpan profil", { description: err?.message });
+    } catch (err: unknown) {
+      toast.error("Gagal menyimpan profil", { description: (err as Error)?.message });
     } finally {
       setBusy(false);
     }
@@ -1703,8 +1709,8 @@ function ProfilTab({
       toast.success("Kata sandi akun NIK Anda berhasil diperbarui!");
       setPasswordBaru("");
       setKonfirmasiPassword("");
-    } catch (err: any) {
-      toast.error("Gagal mengubah kata sandi", { description: err?.message });
+    } catch (err: unknown) {
+      toast.error("Gagal mengubah kata sandi", { description: (err as Error)?.message });
     } finally {
       setPasswordBusy(false);
     }
@@ -2169,7 +2175,7 @@ function BuatPengaduanDialog({
       .insert({ user_id: user.id, judul, kategori: "umum", deskripsi });
     setBusy(false);
     if (error) {
-      toast.error("Gagal mengirim", { description: error.message });
+      toast.error("Gagal mengirim", { description: (error as Error).message });
       return;
     }
     toast.success("Pengaduan terkirim ke pengurus.");

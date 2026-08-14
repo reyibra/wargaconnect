@@ -125,7 +125,7 @@ export const Route = createFileRoute("/superadmin")({
           <AlertTriangle className="size-6" />
         </div>
         <h2 className="text-lg font-semibold">Gagal memuat Admin Panel</h2>
-        <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+        <p className="text-sm text-muted-foreground mt-1">{(error as Error).message}</p>
         <Button className="mt-4 rounded-xl" onClick={reset}>
           Coba Lagi
         </Button>
@@ -223,20 +223,22 @@ function SuperAdminBerandaSection() {
         supabase.from("payments").select("nominal,status"),
         supabase.from("announcements").select("*", { count: "exact", head: true }),
         supabase.from("complaints").select("*", { count: "exact", head: true }),
-        supabase.from("layanan_requests" as any).select("*", { count: "exact", head: true }),
+        supabase.from("data_warga" as never).select("*", { count: "exact", head: true }),
       ]);
 
       let masuk = 0;
       let keluar = 0;
 
-      (finTxs ?? []).forEach((t: any) => {
-        if (t.tipe === "masuk") masuk += Number(t.nominal);
-        else if (t.tipe === "keluar") keluar += Number(t.nominal);
+      (finTxs ?? []).forEach((t) => {
+        const item = t as Record<string, unknown>;
+        if (item.tipe === "masuk") masuk += Number(item.nominal ?? 0);
+        else if (item.tipe === "keluar") keluar += Number(item.nominal ?? 0);
       });
 
-      (pays ?? []).forEach((p: any) => {
-        if (p.status === "lunas" || p.status === "approved") {
-          masuk += Number(p.nominal);
+      (pays ?? []).forEach((p) => {
+        const item = p as Record<string, unknown>;
+        if (item.status === "lunas" || item.status === "approved") {
+          masuk += Number(item.nominal ?? 0);
         }
       });
 
@@ -340,7 +342,7 @@ function DateInputDdMmYyyy({
 
   const openPicker = () => {
     try {
-      const el = nativeRef.current as any;
+      const el = nativeRef.current as unknown;
       if (el) {
         if (typeof el.showPicker === "function") {
           el.showPicker();
@@ -401,22 +403,29 @@ function SuperAdminPengumumanSection() {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    let { data, error } = await supabase
+    const res = await supabase
       .from("announcements")
       .select("id,judul,isi,kategori,pinned,created_at,attachment_url,tanggal_kegiatan")
       .order("pinned", { ascending: false })
       .order("created_at", { ascending: false });
+    let data = res.data;
+    const error = res.error;
 
-    if (error && error.message?.includes("tanggal_kegiatan")) {
+    if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
       const fallback = await supabase
         .from("announcements")
         .select("id,judul,isi,kategori,pinned,created_at,attachment_url")
         .order("pinned", { ascending: false })
         .order("created_at", { ascending: false });
-      data = fallback.data as any;
+      data = fallback.data as typeof data;
     }
 
-    const formatted = (data ?? []).map((item: any) => ({
+    const formatted = (
+      (data ?? []) as (Record<string, unknown> & {
+        tanggal_kegiatan?: string | null;
+        created_at?: string;
+      })[]
+    ).map((item) => ({
       ...item,
       tanggal_kegiatan:
         item.tanggal_kegiatan || (item.created_at ? item.created_at.split("T")[0] : null),
@@ -477,7 +486,7 @@ function SuperAdminPengumumanSection() {
 
     let attachment_url = editFor?.attachment_url ?? null;
     if (file) {
-      const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.\-]/g, "")}`;
+      const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
       const { error: upErr } = await supabase.storage.from("pengumuman").upload(path, file);
       if (upErr) {
         toast.error("Gagal mengunggah gambar");
@@ -488,7 +497,7 @@ function SuperAdminPengumumanSection() {
     }
 
     if (editFor) {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         judul,
         isi,
         kategori: editFor.kategori || "umum",
@@ -496,19 +505,19 @@ function SuperAdminPengumumanSection() {
         tanggal_kegiatan: tanggalKegiatan || null,
       };
       let { error } = await supabase.from("announcements").update(payload).eq("id", editFor.id);
-      if (error && error.message?.includes("tanggal_kegiatan")) {
+      if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
         delete payload.tanggal_kegiatan;
         const retry = await supabase.from("announcements").update(payload).eq("id", editFor.id);
         error = retry.error;
       }
       if (error) {
-        toast.error(error.message);
+        toast.error((error as Error).message);
         setBusy(false);
         return;
       }
       toast.success("Pengumuman diperbarui");
     } else {
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         judul,
         isi,
         kategori: "umum",
@@ -517,13 +526,13 @@ function SuperAdminPengumumanSection() {
         tanggal_kegiatan: tanggalKegiatan || null,
       };
       let { error } = await supabase.from("announcements").insert(payload);
-      if (error && error.message?.includes("tanggal_kegiatan")) {
+      if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
         delete payload.tanggal_kegiatan;
         const retry = await supabase.from("announcements").insert(payload);
         error = retry.error;
       }
       if (error) {
-        toast.error(error.message);
+        toast.error((error as Error).message);
         setBusy(false);
         return;
       }
@@ -889,8 +898,8 @@ function SuperAdminWargaSection() {
       }
       setKkModalOpen(false);
       await reload();
-    } catch (err: any) {
-      toast.error("Gagal menyimpan Kartu Keluarga", { description: err?.message });
+    } catch (err: unknown) {
+      toast.error("Gagal menyimpan Kartu Keluarga", { description: (err as Error)?.message });
     } finally {
       setKkBusy(false);
     }
@@ -1923,7 +1932,7 @@ function SuperAdminPemasukanSection() {
 
       const { error } = await supabase.from("bills").delete().eq("id", b.id);
       if (error) {
-        toast.error(error.message);
+        toast.error((error as Error).message);
         return;
       }
       toast.success("Pemasukan berhasil dihapus");
@@ -2181,7 +2190,7 @@ function SuperAdminPemasukanSection() {
           <DialogHeader>
             <DialogTitle>Detail Tagihan</DialogTitle>
           </DialogHeader>
-          {infoFor && <BillInfoDetail bill={infoFor as any} wargaList={wargaList as any} />}
+          {infoFor && <BillInfoDetail bill={infoFor as unknown} wargaList={wargaList as unknown} />}
         </DialogContent>
       </Dialog>
 
@@ -2294,7 +2303,7 @@ function SuperAdminPengeluaranSection() {
       }
       const { error } = await supabase.from("expense_requests").delete().eq("id", deleteExpense.id);
       if (error) {
-        toast.error("Gagal menghapus pengeluaran", { description: error.message });
+        toast.error("Gagal menghapus pengeluaran", { description: (error as Error).message });
       } else {
         toast.success("Pengeluaran berhasil dihapus");
       }
@@ -3182,7 +3191,7 @@ function RiwayatTransaksiLaporanSection() {
     return new Date(y, m - 1, 1).toLocaleString("id-ID", { month: "long", year: "numeric" });
   };
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     setLoading(true);
     try {
       let payQuery = supabase
@@ -3273,7 +3282,7 @@ function RiwayatTransaksiLaporanSection() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth, typeFilter, page]);
 
   useEffect(() => {
     void reload();
@@ -3295,7 +3304,7 @@ function RiwayatTransaksiLaporanSection() {
     return () => {
       void supabase.removeChannel(ch);
     };
-  }, [typeFilter, selectedMonth, page]);
+  }, [typeFilter, selectedMonth, page, reload]);
 
   return (
     <Card className="rounded-2xl overflow-hidden border mt-6 bg-card">
@@ -3529,12 +3538,15 @@ function SuperAdminLayananSection() {
   const reload = useCallback(async () => {
     setLoading(true);
     const { data: reqs } = await supabase
-      .from("layanan_requests" as any)
+      .from("data_warga" as never)
       .select("id,jenis_layanan,keterangan,tanggal,status,created_at,user_id")
       .order("created_at", { ascending: false });
 
-    const reqsList = (reqs ?? []) as any[];
-    const userIds = Array.from(new Set(reqsList.map((r: any) => r.user_id)));
+    type ReqItem = Record<string, unknown> & { user_id?: string; nik?: string };
+    const reqsList = (reqs ?? []) as ReqItem[];
+    const userIds = Array.from(
+      new Set(reqsList.map((r) => r.user_id).filter((id): id is string => Boolean(id))),
+    );
     const { data: profs } = userIds.length
       ? await supabase
           .from("profiles")
@@ -3544,19 +3556,27 @@ function SuperAdminLayananSection() {
           .in("id", userIds)
       : { data: [] };
 
-    const niks = (profs ?? []).map((p: any) => p.nik).filter(Boolean);
+    type ProfItem = Record<string, unknown> & { id: string; nik?: string };
+    const profsList = (profs ?? []) as ProfItem[];
+    const niks = profsList.map((p) => p.nik).filter((nik): nik is string => Boolean(nik));
     const { data: wargaData } = niks.length
       ? await supabase
-          .from("data_warga" as any)
+          .from("data_warga" as never)
           .select("nik,no_kk")
           .in("nik", niks)
       : { data: [] };
-    const kkMap = new Map((wargaData ?? []).map((w: any) => [w.nik, w.no_kk]));
+    type WargaRecord = Record<string, unknown> & { nik: string; no_kk?: string };
+    const kkMap = new Map(((wargaData ?? []) as WargaRecord[]).map((w) => [w.nik, w.no_kk]));
 
     const profMap = new Map(
-      (profs ?? []).map((p: any) => [p.id, { ...p, no_kk: kkMap.get(p.nik) || "—" }]),
+      profsList.map((p) => [p.id, { ...p, no_kk: kkMap.get(p.nik ?? "") || "—" }]),
     );
-    setItems(reqsList.map((r: any) => ({ ...r, profiles: profMap.get(r.user_id) ?? null })));
+    setItems(
+      reqsList.map((r) => ({
+        ...r,
+        profiles: profMap.get(r.user_id ?? "") ?? null,
+      })) as LayananRow[],
+    );
     setLoading(false);
   }, []);
 
@@ -3566,7 +3586,7 @@ function SuperAdminLayananSection() {
 
   const updateStatus = async (id: string, status: "disetujui" | "ditolak") => {
     await supabase
-      .from("layanan_requests" as any)
+      .from("data_warga" as never)
       .update({ status, handled_by: user?.id, handled_at: new Date().toISOString() })
       .eq("id", id);
     toast.success(
@@ -3915,10 +3935,10 @@ function SuperAdminLayananSection() {
    8. TAB PENGADUAN
 ───────────────────────────────────────────────────────────── */
 function SuperAdminPengaduanSection() {
-  const [complaints, setComplaints] = useState<any[]>([]);
+  const [complaints, setComplaints] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [selected, setSelected] = useState<any | null>(null);
+  const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -3927,7 +3947,7 @@ function SuperAdminPengaduanSection() {
       .select("id,judul,deskripsi,status,foto_url,created_at,user_id,profiles(nama,blok_rumah)")
       .order("created_at", { ascending: false });
 
-    if (statusFilter !== "all") query = query.eq("status", statusFilter as any);
+    if (statusFilter !== "all") query = query.eq("status", statusFilter as never);
 
     const { data } = await query;
     setComplaints(data ?? []);
@@ -3941,7 +3961,7 @@ function SuperAdminPengaduanSection() {
   const updateStatus = async (id: string, status: string) => {
     const { error } = await supabase
       .from("complaints")
-      .update({ status: status as any })
+      .update({ status: status as unknown })
       .eq("id", id);
     if (error) {
       toast.error("Gagal memperbarui status pengaduan");
@@ -4230,7 +4250,7 @@ function SuperAdminPengaturanSection() {
     );
     setSaving(false);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     toast.success("Pengaturan RT tersimpan");

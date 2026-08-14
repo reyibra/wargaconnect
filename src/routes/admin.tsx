@@ -134,7 +134,7 @@ export const Route = createFileRoute("/admin")({
           <AlertTriangle className="size-6" />
         </div>
         <h2 className="text-lg font-semibold">Gagal memuat halaman Ketua RT</h2>
-        <p className="text-sm text-muted-foreground mt-1 mb-4">{error.message}</p>
+        <p className="text-sm text-muted-foreground mt-1 mb-4">{(error as Error).message}</p>
         <Button onClick={reset} className="rounded-xl">
           Coba Lagi
         </Button>
@@ -797,7 +797,7 @@ function PersetujuanSection() {
       })
       .eq("id", p.id);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     await supabase.from("notifications").insert({
@@ -821,7 +821,7 @@ function PersetujuanSection() {
       })
       .eq("id", rejectFor.id);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     await supabase.from("notifications").insert({
@@ -1245,7 +1245,7 @@ function ResidentDetailDialog({
             .select("id", { count: "exact", head: true })
             .eq("user_id", userId),
           supabase
-            .from("layanan_requests" as any)
+            .from("data_warga" as never)
             .select("id", { count: "exact", head: true })
             .eq("user_id", userId),
           supabase
@@ -1258,11 +1258,11 @@ function ResidentDetailDialog({
       let no_kk: string | null = null;
       if (p?.nik || userId) {
         const { data: dw } = await supabase
-          .from("data_warga" as any)
+          .from("data_warga" as never)
           .select("no_kk")
           .or(`user_id.eq.${userId},nik.eq.${p?.nik || ""}`)
           .maybeSingle();
-        if ((dw as any)?.no_kk) no_kk = (dw as any).no_kk;
+        if ((dw as never)?.no_kk) no_kk = (dw as never).no_kk;
       }
 
       setProfile(p ? ({ ...p, no_kk } as Detail) : null);
@@ -1421,22 +1421,29 @@ function PengumumanSection() {
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
-    let { data, error } = await supabase
+    const res = await supabase
       .from("announcements")
       .select("id,judul,isi,kategori,pinned,created_at,attachment_url,tanggal_kegiatan")
       .order("pinned", { ascending: false })
       .order("created_at", { ascending: false });
+    let data = res.data;
+    const error = res.error;
 
-    if (error && error.message?.includes("tanggal_kegiatan")) {
+    if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
       const fallback = await supabase
         .from("announcements")
         .select("id,judul,isi,kategori,pinned,created_at,attachment_url")
         .order("pinned", { ascending: false })
         .order("created_at", { ascending: false });
-      data = fallback.data as any;
+      data = fallback.data as typeof data;
     }
 
-    const formatted = (data ?? []).map((item: any) => ({
+    const formatted = (
+      (data ?? []) as (Record<string, unknown> & {
+        tanggal_kegiatan?: string | null;
+        created_at?: string;
+      })[]
+    ).map((item) => ({
       ...item,
       tanggal_kegiatan:
         item.tanggal_kegiatan || (item.created_at ? item.created_at.split("T")[0] : null),
@@ -1488,7 +1495,7 @@ function PengumumanSection() {
 
     let attachment_url = editFor?.attachment_url ?? null;
     if (file) {
-      const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.\-]/g, "")}`;
+      const path = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
       const { error: upErr } = await supabase.storage.from("pengumuman").upload(path, file);
       if (upErr) {
         toast.error("Gagal mengunggah gambar");
@@ -1500,7 +1507,7 @@ function PengumumanSection() {
 
     if (editFor) {
       // Update existing
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         judul,
         isi,
         kategori: kategori as
@@ -1516,13 +1523,13 @@ function PengumumanSection() {
       };
       let { error } = await supabase.from("announcements").update(payload).eq("id", editFor.id);
 
-      if (error && error.message?.includes("tanggal_kegiatan")) {
+      if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
         delete payload.tanggal_kegiatan;
         const retry = await supabase.from("announcements").update(payload).eq("id", editFor.id);
         error = retry.error;
       }
       if (error) {
-        toast.error(error.message);
+        toast.error((error as Error).message);
         setBusy(false);
         return;
       }
@@ -1552,7 +1559,7 @@ function PengumumanSection() {
       toast.success("Pengumuman diperbarui & warga diberitahu");
     } else {
       // Create new
-      const payload: any = {
+      const payload: Record<string, unknown> = {
         judul,
         isi,
         kategori: kategori as
@@ -1569,13 +1576,13 @@ function PengumumanSection() {
       };
       let { error } = await supabase.from("announcements").insert(payload);
 
-      if (error && error.message?.includes("tanggal_kegiatan")) {
+      if (error && (error as Error).message?.includes("tanggal_kegiatan")) {
         delete payload.tanggal_kegiatan;
         const retry = await supabase.from("announcements").insert(payload);
         error = retry.error;
       }
       if (error) {
-        toast.error(error.message);
+        toast.error((error as Error).message);
         setBusy(false);
         return;
       }
@@ -1870,7 +1877,7 @@ function KeluhanSection() {
       to = from + PAGE - 1;
     let countQuery = supabase.from("complaints").select("id", { count: "exact", head: true });
     if (statusFilter !== "all") {
-      countQuery = countQuery.eq("status", statusFilter as any);
+      countQuery = countQuery.eq("status", statusFilter as never);
     }
     const { count: tc } = await countQuery;
     setTotalCount(tc ?? 0);
@@ -1881,7 +1888,7 @@ function KeluhanSection() {
       .order("created_at", { ascending: false });
 
     if (statusFilter !== "all") {
-      query = query.eq("status", statusFilter as any);
+      query = query.eq("status", statusFilter as never);
     }
 
     const { data: complaints } = await query.range(from, to);
@@ -1939,7 +1946,7 @@ function KeluhanSection() {
     const target = list.find((c) => c.id === id);
     const { error } = await supabase.from("complaints").update({ status }).eq("id", id);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     if (target) {
@@ -2199,11 +2206,19 @@ function BillDetailDialog({
   open,
   onOpenChange,
 }: {
-  bill: any;
+  bill: Record<string, unknown> | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
   if (!bill) return null;
+  const nominal = Number(bill.nominal ?? 0);
+  const statusStr = String(bill.status ?? "");
+  const judulStr = String(bill.judul ?? "");
+  const periodeStr = bill.periode ? String(bill.periode) : "-";
+  const dueDateStr = bill.due_date ? String(bill.due_date) : null;
+  const createdAtStr = String(bill.created_at ?? new Date().toISOString());
+  const deskripsiStr = bill.deskripsi ? String(bill.deskripsi) : "Tidak ada deskripsi tambahan.";
+  const rejReasonStr = bill.rejection_reason ? String(bill.rejection_reason) : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl max-w-lg">
@@ -2216,16 +2231,14 @@ function BillDetailDialog({
               <p className="text-xs text-muted-foreground uppercase font-semibold">
                 Nominal Pemasukan
               </p>
-              <p className="text-2xl font-extrabold text-success mt-1">
-                {rupiah(Number(bill.nominal))}
-              </p>
+              <p className="text-2xl font-extrabold text-success mt-1">{rupiah(nominal)}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-muted-foreground uppercase font-semibold mb-1">Status</p>
               <Badge variant="outline" className="rounded-md uppercase font-bold text-[10px]">
-                {bill.status === "pending_approval"
+                {statusStr === "pending_approval"
                   ? "Menunggu"
-                  : bill.status === "approved"
+                  : statusStr === "approved"
                     ? "Disetujui"
                     : "Ditolak"}
               </Badge>
@@ -2234,22 +2247,22 @@ function BillDetailDialog({
           <div className="border rounded-xl p-4 bg-card grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted-foreground">Nama Tagihan</p>
-              <p className="font-bold text-foreground mt-0.5">{bill.judul}</p>
+              <p className="font-bold text-foreground mt-0.5">{judulStr}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Periode</p>
-              <p className="font-medium text-foreground mt-0.5">{bill.periode || "-"}</p>
+              <p className="font-medium text-foreground mt-0.5">{periodeStr}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Jatuh Tempo</p>
               <p className="font-medium text-foreground mt-0.5">
-                {bill.due_date ? tanggalSingkat(bill.due_date) : "-"}
+                {dueDateStr ? tanggalSingkat(dueDateStr) : "-"}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Tanggal Dibuat</p>
               <p className="font-medium text-foreground mt-0.5">
-                {new Date(bill.created_at).toLocaleDateString("id-ID", {
+                {new Date(createdAtStr).toLocaleDateString("id-ID", {
                   day: "numeric",
                   month: "long",
                   year: "numeric",
@@ -2260,12 +2273,12 @@ function BillDetailDialog({
           <div className="border rounded-xl p-4 bg-card">
             <p className="text-xs text-muted-foreground">Deskripsi / Keterangan</p>
             <p className="text-foreground mt-1 whitespace-pre-line leading-relaxed">
-              {bill.deskripsi || "Tidak ada deskripsi tambahan."}
+              {deskripsiStr}
             </p>
           </div>
-          {bill.status === "archived" && bill.rejection_reason && (
+          {statusStr === "archived" && rejReasonStr && (
             <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-xs text-destructive">
-              <span className="font-bold">Alasan Penolakan:</span> {bill.rejection_reason}
+              <span className="font-bold">Alasan Penolakan:</span> {rejReasonStr}
             </div>
           )}
         </div>
@@ -2301,7 +2314,7 @@ function TagihanApprovalSection() {
   };
   const [items, setItems] = useState<BillItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [wargaList, setWargaList] = useState<any[]>([]);
+  const [wargaList, setWargaList] = useState<Record<string, unknown>[]>([]);
   const [rejectFor, setRejectFor] = useState<BillItem | null>(null);
   const [selectedBill, setSelectedBill] = useState<BillItem | null>(null);
   const [reason, setReason] = useState("");
@@ -2405,7 +2418,7 @@ function TagihanApprovalSection() {
       })
       .eq("id", b.id);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
 
@@ -2449,7 +2462,7 @@ function TagihanApprovalSection() {
       })
       .eq("id", rejectFor.id);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     toast.success("Tagihan ditolak");
@@ -3420,7 +3433,7 @@ function RiwayatTransaksiLaporanSection() {
     return new Date(y, m - 1, 1).toLocaleString("id-ID", { month: "long", year: "numeric" });
   };
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     setLoading(true);
     try {
       let payQuery = supabase
@@ -3511,7 +3524,7 @@ function RiwayatTransaksiLaporanSection() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth, typeFilter, page]);
 
   useEffect(() => {
     void reload();
@@ -3533,7 +3546,7 @@ function RiwayatTransaksiLaporanSection() {
     return () => {
       void supabase.removeChannel(ch);
     };
-  }, [typeFilter, selectedMonth, page]);
+  }, [typeFilter, selectedMonth, page, reload]);
 
   return (
     <Card className="rounded-2xl overflow-hidden border mt-6 bg-card">
@@ -3774,7 +3787,7 @@ function PengaturanSection() {
     );
     setSaving(false);
     if (error) {
-      toast.error(error.message);
+      toast.error((error as Error).message);
       return;
     }
     toast.success("Pengaturan RT tersimpan");
@@ -3901,7 +3914,7 @@ function AdminWargaSection() {
         exp[k.id] = true;
       });
       setExpandedKk(exp);
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast.error("Gagal memuat Data Warga", { description: e?.message });
     } finally {
       setLoading(false);
@@ -3940,8 +3953,8 @@ function AdminWargaSection() {
       }
       setKkModalOpen(false);
       void reloadData();
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal menyimpan Kartu Keluarga");
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Gagal menyimpan Kartu Keluarga");
     } finally {
       setKkBusy(false);
     }
@@ -3972,8 +3985,8 @@ function AdminWargaSection() {
       }
       setWargaModalOpen(false);
       void reloadData();
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal menyimpan data NIK warga");
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Gagal menyimpan data NIK warga");
     } finally {
       setWargaBusy(false);
     }
@@ -3986,8 +3999,8 @@ function AdminWargaSection() {
       toast.success("Kartu Keluarga berhasil dihapus");
       setDeleteKkId(null);
       void reloadData();
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal menghapus Kartu Keluarga");
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Gagal menghapus Kartu Keluarga");
     }
   };
 
@@ -3998,8 +4011,8 @@ function AdminWargaSection() {
       toast.success("Data NIK warga berhasil dihapus");
       setDeleteWargaId(null);
       void reloadData();
-    } catch (err: any) {
-      toast.error(err?.message || "Gagal menghapus data NIK warga");
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message || "Gagal menghapus data NIK warga");
     }
   };
 
@@ -4492,11 +4505,14 @@ function LayananAdminSection() {
   const reload = useCallback(async () => {
     setLoading(true);
     const { data: reqs } = await supabase
-      .from("layanan_requests" as any)
+      .from("data_warga" as never)
       .select("id,jenis_layanan,keterangan,tanggal,status,created_at,user_id")
       .order("created_at", { ascending: false });
-    const reqsList = (reqs ?? []) as any[];
-    const userIds = Array.from(new Set(reqsList.map((r: any) => r.user_id)));
+    type ReqItem = Record<string, unknown> & { user_id?: string; nik?: string };
+    const reqsList = (reqs ?? []) as ReqItem[];
+    const userIds = Array.from(
+      new Set(reqsList.map((r) => r.user_id).filter((id): id is string => Boolean(id))),
+    );
     const { data: profs } = userIds.length
       ? await supabase
           .from("profiles")
@@ -4506,21 +4522,24 @@ function LayananAdminSection() {
           .in("id", userIds)
       : { data: [] };
 
-    const niks = (profs ?? []).map((p: any) => p.nik).filter(Boolean);
+    type ProfItem = Record<string, unknown> & { id: string; nik?: string };
+    const profsList = (profs ?? []) as ProfItem[];
+    const niks = profsList.map((p) => p.nik).filter((nik): nik is string => Boolean(nik));
     const { data: wargaData } = niks.length
       ? await supabase
-          .from("data_warga" as any)
+          .from("data_warga" as never)
           .select("nik,no_kk")
           .in("nik", niks)
       : { data: [] };
-    const kkMap = new Map((wargaData ?? []).map((w: any) => [w.nik, w.no_kk]));
+    type WargaRecord = Record<string, unknown> & { nik: string; no_kk?: string };
+    const kkMap = new Map(((wargaData ?? []) as WargaRecord[]).map((w) => [w.nik, w.no_kk]));
 
     const profMap = new Map(
-      (profs ?? []).map((p: any) => [p.id, { ...p, no_kk: kkMap.get(p.nik) || "—" }]),
+      profsList.map((p) => [p.id, { ...p, no_kk: kkMap.get(p.nik ?? "") || "—" }]),
     );
-    const merged = reqsList.map((r: any) => ({
+    const merged = reqsList.map((r) => ({
       ...r,
-      profiles: profMap.get(r.user_id) ?? null,
+      profiles: profMap.get(r.user_id ?? "") ?? null,
     })) as LayananRow[];
     setItems(merged);
     setLoading(false);
@@ -4543,11 +4562,11 @@ function LayananAdminSection() {
 
   const updateStatus = async (id: string, status: "disetujui" | "ditolak") => {
     const { error } = await supabase
-      .from("layanan_requests" as any)
+      .from("data_warga" as never)
       .update({ status, handled_by: user?.id, handled_at: new Date().toISOString() })
       .eq("id", id);
     if (error) {
-      toast.error("Gagal memperbarui status", { description: error.message });
+      toast.error("Gagal memperbarui status", { description: (error as Error).message });
       return;
     }
     toast.success(

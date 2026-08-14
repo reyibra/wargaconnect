@@ -138,5 +138,3 @@ export function calculateTotalUnpaid<T extends BillLike & { nominal: number }>(
     return s + remaining;
   }, 0);
 }
-
-

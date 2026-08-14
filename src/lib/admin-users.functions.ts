@@ -37,7 +37,7 @@ export const adminListUsers = createServerFn({ method: "GET" })
       supabaseAdmin.from("profiles").select("*"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
       supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
-      (supabaseAdmin as any).from("data_warga").select("nik,user_id,no_kk"),
+      supabaseAdmin.from("data_warga" as never).select("nik,user_id,no_kk"),
     ]);
     const emailMap = new Map<string, string>(
       (authRes.data?.users ?? []).map((u) => [u.id, u.email ?? ""]),
@@ -173,9 +173,15 @@ export const adminDeleteUser = createServerFn({ method: "POST" })
     const cleanNik = prof?.nik?.trim();
 
     // 2. Hapus data_warga yang terkait (berdasarkan user_id maupun NIK)
-    await (supabaseAdmin as any).from("data_warga").delete().eq("user_id", data.userId);
+    await supabaseAdmin
+      .from("data_warga" as never)
+      .delete()
+      .eq("user_id", data.userId);
     if (cleanNik) {
-      await (supabaseAdmin as any).from("data_warga").delete().eq("nik", cleanNik);
+      await supabaseAdmin
+        .from("data_warga" as never)
+        .delete()
+        .eq("nik", cleanNik);
     }
 
     // 3. Hapus profil & user_roles
@@ -236,7 +242,7 @@ export const getRtWargaList = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async () => {
     const [{ data: dwList }, { data: profiles }, { data: roles }] = await Promise.all([
-      (supabaseAdmin as any).from("data_warga").select("id,nik,user_id,nama,blok_rumah"),
+      supabaseAdmin.from("data_warga" as never).select("id,nik,user_id,nama,blok_rumah"),
       supabaseAdmin.from("profiles").select("id,nama,blok_rumah,status,nik").eq("status", "active"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
     ]);
